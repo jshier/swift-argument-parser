@@ -104,6 +104,11 @@ extension StringProtocol where SubSequence == Substring {
   ///     // my-url-property
   func convertedToSnakeCase(separator: Character = "_") -> String {
     guard !isEmpty else { return "" }
+    if let separator = separator.asciiValue,
+      let result = asciiConvertedToSnakeCase(separator: separator)
+    {
+      return result
+    }
     var result = ""
     // Whether we should append a separator when we see a uppercase character.
     var separateOnUppercase = true
@@ -128,6 +133,51 @@ extension StringProtocol where SubSequence == Substring {
       result += character.lowercased()
     }
     return result
+  }
+
+  /// Returns this string converted to snake case, if it's all ASCII.
+  ///
+  /// The result matches `convertedToSnakeCase(separator:)`'s; it's `nil` if
+  /// the string contains any non-ASCII character. Property names are nearly
+  /// always ASCII, and comparing bytes avoids the Unicode property lookups that
+  /// `Character.isUppercase` and `Character.lowercased()` perform.
+  private func asciiConvertedToSnakeCase(separator: UInt8) -> String? {
+    let bytes = Array(utf8)
+    guard bytes.allSatisfy({ $0 < 0x80 }) else { return nil }
+
+    func isUppercase(_ byte: UInt8) -> Bool {
+      (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(byte)
+    }
+    func isLowercase(_ byte: UInt8) -> Bool {
+      (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(byte)
+    }
+
+    var result: [UInt8] = []
+    result.reserveCapacity(bytes.count + bytes.count / 2)
+    // Whether we should append a separator when we see a uppercase character.
+    var separateOnUppercase = true
+    for index in bytes.indices {
+      let byte = bytes[index]
+      if isUppercase(byte) {
+        if separateOnUppercase && !result.isEmpty {
+          result.append(separator)
+        }
+        // Separate words before an uppercase character that is followed by
+        // another uppercase character and then a lowercase one, like "L" in
+        // "URLSession".
+        separateOnUppercase =
+          index + 2 < bytes.count && isUppercase(bytes[index + 1])
+          && isLowercase(bytes[index + 2])
+        // Append the lowercased character.
+        result.append(byte | 0x20)
+      } else {
+        // If the character is `separator`, we do not want to append another
+        // separator when we see the next uppercase character.
+        separateOnUppercase = byte != separator
+        result.append(byte)
+      }
+    }
+    return String(decoding: result, as: UTF8.self)
   }
 
   /// Returns the edit distance between this string and the provided target string.

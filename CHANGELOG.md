@@ -10,6 +10,10 @@ Add new items at the end of the relevant section under **Unreleased**.
 
 - `CommandConfiguration` now accepts a `helpBanner`, a string printed verbatim above the overview on a command's help screen and inherited by its subcommands unless they provide their own banner or the empty string.
 
+### Changes
+
+- Parsing is faster: each command's arguments are now collected once per parse instead of twice, the check for `--generate-completion-script` builds its parsers only when an argument starts with that flag, and ASCII property names become option names without Unicode property lookups. A warm parse of a 30-option command takes about half the instructions it did.
+
 ---
 
 ## [1.8.2] - 2026-06-04

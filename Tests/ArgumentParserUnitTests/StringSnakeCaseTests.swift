@@ -106,4 +106,27 @@ struct StringSnakeCaseTests {
   func stringSnakeCaseWithSeparator(value: String, expected: String) {
     #expect(value.convertedToSnakeCase(separator: "-") == expected)
   }
+
+  // ASCII names take a faster path: these check it against the expectations of
+  // the general one, around separators, digits, and multi-byte characters.
+  @Test(
+    arguments: [
+      ("my-URLThing", "-", "my-url-thing"),
+      ("my_URLThing", "_", "my_url_thing"),
+      ("a-B", "-", "a-b"),
+      ("x-y_Z", "-", "x-y_-z"),
+      ("aBC", "-", "a-bc"),
+      ("AB", "-", "ab"),
+      ("ABc", "_", "a_bc"),
+      ("X1Y", "_", "x1_y"),
+      ("HTTP2Server", "-", "http2-server"),
+      ("CRLF\r\nThing", "_", "crlf\r\n_thing"),
+      ("myURLThingÉ", "_", "my_url_thing_é"),
+    ] as [(String, Character, String)]
+  )
+  func stringSnakeCaseWithEachSeparator(
+    value: String, separator: Character, expected: String
+  ) {
+    #expect(value.convertedToSnakeCase(separator: separator) == expected)
+  }
 }
