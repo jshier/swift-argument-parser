@@ -244,4 +244,15 @@ extension UsageGenerationTests {
   @Test func synopsisWithPostTerminatorParsingStrategy() {
     expectSynopsis(O.self, expected: "example <a> -- [<b> ...]")
   }
+
+  struct P: ParsableArguments {
+    @Flag var verbose = false
+    @Argument var a: [String] = []
+    @Argument(parsing: .postTerminator) var b: [String] = []
+  }
+
+  @Test func synopsisWithArrayBeforePostTerminatorParsingStrategy() {
+    expectSynopsis(
+      P.self, expected: "example [--verbose] [<a> ...] -- [<b> ...]")
+  }
 }

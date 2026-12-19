@@ -361,6 +361,80 @@ import Testing
     }
   }
 
+  // An array before a post-terminator array.
+  private struct PostTerminatorAfterArray: ParsableArguments {
+    @Argument var items: [String] = []
+    @Argument(parsing: .postTerminator) var extras: [String] = []
+  }
+
+  // A post-terminator array before other positional arguments.
+  private struct PostTerminatorFirst: ParsableArguments {
+    @Argument(parsing: .postTerminator) var extras: [String] = []
+    @Argument var phrase: String
+    @Argument var items: [String] = []
+  }
+
+  // A post-terminator array in an option group, after an array.
+  private struct PostTerminatorInOptionGroup: ParsableArguments {
+    struct Options: ParsableArguments {
+      @Argument(parsing: .postTerminator) var extras: [String] = []
+    }
+
+    @Argument var items: [String] = []
+    @OptionGroup var options: Options
+  }
+
+  // A post-terminator array doesn't lift the rule for the other arrays.
+  private struct ArrayBeforeArrayAndPostTerminator: ParsableArguments {
+    @Argument var items: [String] = []
+    @Argument var others: [String] = []
+    @Argument(parsing: .postTerminator) var extras: [String] = []
+  }
+
+  private struct TwoPostTerminators: ParsableArguments {
+    @Argument(parsing: .postTerminator) var extras: [String] = []
+    @Argument(parsing: .postTerminator) var moreExtras: [String] = []
+  }
+
+  private struct TwoPostTerminatorsInOptionGroup: ParsableArguments {
+    struct Options: ParsableArguments {
+      @Argument(parsing: .postTerminator) var moreExtras: [String] = []
+    }
+
+    @Argument(parsing: .postTerminator) var extras: [String] = []
+    @OptionGroup var options: Options
+  }
+
+  @Test func positionalArgumentsValidation_postTerminator() throws {
+    let parent = InputKey(name: "foo", parent: nil)
+    #expect(
+      PositionalArgumentsValidator.validate(
+        PostTerminatorAfterArray.self, parent: parent) == nil)
+    #expect(
+      PositionalArgumentsValidator.validate(
+        PostTerminatorFirst.self, parent: parent) == nil)
+    #expect(
+      PositionalArgumentsValidator.validate(
+        PostTerminatorInOptionGroup.self, parent: parent) == nil)
+
+    let arrays = try #require(
+      PositionalArgumentsValidator.validate(
+        ArrayBeforeArrayAndPostTerminator.self, parent: parent)
+        as? PositionalArgumentsValidator.Error)
+    #expect(arrays.repeatedPositionalArgument == "items")
+    #expect(arrays.positionalArgumentFollowingRepeated == "others")
+
+    for type: ParsableArguments.Type in [
+      TwoPostTerminators.self, TwoPostTerminatorsInOptionGroup.self,
+    ] {
+      let error = try #require(
+        PositionalArgumentsValidator.validate(type, parent: parent)
+          as? PositionalArgumentsValidator.Error)
+      #expect(error.repeatedPositionalArgument == "extras")
+      #expect(error.positionalArgumentFollowingRepeated == "moreExtras")
+    }
+  }
+
   // MARK: UniqueNamesValidator tests
   fileprivate static let unexpectedErrorMessage =
     "Expected error of type `UniqueNamesValidator.Error`, but got something else."

@@ -179,6 +179,100 @@ extension RepeatingEndToEndTests {
   }
 }
 
+// MARK: - Array before postTerminator
+
+private struct ArrayAndPostTerminatorArgs: ParsableCommand {
+  static let configuration = CommandConfiguration(commandName: "show")
+
+  @Flag(name: .customShort("v")) var verbose: Bool = false
+  @Option(name: .customShort("n")) var name: String?
+  @Argument var items: [String] = []
+  @Argument(parsing: .postTerminator) var extras: [String] = []
+}
+
+private struct ArrayAndPostTerminatorDefault: ParsableCommand {
+  static let configuration = CommandConfiguration(commandName: "run")
+
+  @Argument var items: [String] = []
+  @Argument(parsing: .postTerminator) var extras: [String] = []
+}
+
+private struct ArrayAndPostTerminatorRoot: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    subcommands: [
+      ArrayAndPostTerminatorDefault.self, ArrayAndPostTerminatorArgs.self,
+    ],
+    defaultSubcommand: ArrayAndPostTerminatorDefault.self)
+}
+
+// swift-format-ignore: AlwaysUseLowerCamelCase
+extension RepeatingEndToEndTests {
+  @Test func parsing_arrayBeforePostTerminator() throws {
+    expectParse(ArrayAndPostTerminatorArgs.self, []) { cmd in
+      #expect(cmd.items == [])
+      #expect(cmd.extras == [])
+    }
+    expectParse(ArrayAndPostTerminatorArgs.self, ["a", "b"]) { cmd in
+      #expect(cmd.items == ["a", "b"])
+      #expect(cmd.extras == [])
+    }
+    expectParse(
+      ArrayAndPostTerminatorArgs.self, ["a", "-v", "b", "--", "x", "-v", "--"]
+    ) { cmd in
+      #expect(cmd.verbose)
+      #expect(cmd.items == ["a", "b"])
+      #expect(cmd.extras == ["x", "-v", "--"])
+    }
+    expectParse(ArrayAndPostTerminatorArgs.self, ["--", "a"]) { cmd in
+      #expect(cmd.items == [])
+      #expect(cmd.extras == ["a"])
+    }
+    expectParse(ArrayAndPostTerminatorArgs.self, ["a", "--"]) { cmd in
+      #expect(cmd.items == ["a"])
+      #expect(cmd.extras == [])
+    }
+    // An option's value that is `--` isn't the terminator.
+    expectParse(ArrayAndPostTerminatorArgs.self, ["-n=--", "a", "--", "b"]) {
+      cmd in
+      #expect(cmd.name == "--")
+      #expect(cmd.items == ["a"])
+      #expect(cmd.extras == ["b"])
+    }
+  }
+
+  @Test func parsing_arrayBeforePostTerminator_Fails() throws {
+    // The post-terminator input can't provide the option's value
+    #expect(throws: (any Error).self) {
+      try ArrayAndPostTerminatorArgs.parse(["-n", "--", "a"])
+    }
+    // Options before the terminator are still checked
+    #expect(throws: (any Error).self) {
+      try ArrayAndPostTerminatorArgs.parse(["a", "-x", "--", "b"])
+    }
+  }
+
+  @Test func parsing_arrayBeforePostTerminator_Subcommands() throws {
+    let run = try #require(
+      ArrayAndPostTerminatorRoot.parseAsRoot(["a", "b", "--", "x"])
+        as? ArrayAndPostTerminatorDefault)
+    #expect(run.items == ["a", "b"])
+    #expect(run.extras == ["x"])
+
+    // A subcommand's name or a flag after the terminator is only input.
+    let show = try #require(
+      ArrayAndPostTerminatorRoot.parseAsRoot(
+        ["show", "a", "--", "show", "--help"]) as? ArrayAndPostTerminatorArgs)
+    #expect(show.items == ["a"])
+    #expect(show.extras == ["show", "--help"])
+
+    let terminatorFirst = try #require(
+      ArrayAndPostTerminatorRoot.parseAsRoot(["--", "show"])
+        as? ArrayAndPostTerminatorDefault)
+    #expect(terminatorFirst.items == [])
+    #expect(terminatorFirst.extras == ["show"])
+  }
+}
+
 // MARK: - captureForPassthrough
 
 private struct PassthroughArgs: ParsableCommand {
