@@ -98,9 +98,11 @@ let benchmarks: @Sendable () -> Void = {
       }
     }
   }
-  Benchmark("Completions-tree-zsh") { benchmark in
-    for _ in benchmark.scaledIterations {
-      blackHole(Tree.completionScript(for: .zsh))
+  for shell in [CompletionShell.zsh, .bash, .fish] {
+    Benchmark("Completions-tree-\(shell.rawValue)") { benchmark in
+      for _ in benchmark.scaledIterations {
+        blackHole(Tree.completionScript(for: shell))
+      }
     }
   }
 }

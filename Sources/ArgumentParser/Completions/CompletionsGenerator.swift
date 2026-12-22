@@ -150,7 +150,47 @@ extension String {
 
   func replacing(_ old: Self, with new: Self) -> Self {
     guard !old.isEmpty else { return self }
+    return replacingByte(old, with: new) ?? replacingCharacters(old, with: new)
+  }
 
+  /// Replaces a single ASCII character, or returns `nil` if comparing bytes
+  /// might not give what comparing characters does.
+  ///
+  /// A byte that isn't beside one of a longer character is a character by
+  /// itself, except in a carriage return and line feed.
+  func replacingByte(_ old: Self, with new: Self) -> Self? {
+    // These three have equivalents outside ASCII, which are equal to them.
+    guard old.utf8.count == 1, let old = old.utf8.first,
+      (0x20..<0x7F).contains(old),
+      old != UInt8(ascii: ";"), old != UInt8(ascii: "`"),
+      old != UInt8(ascii: "K")
+    else { return nil }
+
+    let replaced = utf8.withContiguousStorageIfAvailable { bytes -> Self? in
+      guard var match = bytes.firstIndex(of: old) else { return self }
+
+      var result: [UInt8] = []
+      result.reserveCapacity(bytes.count + new.utf8.count * 4)
+      var start = 0
+      while true {
+        if match > 0, bytes[match - 1] >= 0x80 { return nil }
+        let end = match + 1
+        if end < bytes.count, bytes[end] >= 0x80 { return nil }
+
+        result.append(contentsOf: bytes[start..<match])
+        result.append(contentsOf: new.utf8)
+        start = end
+        guard let next = bytes[start...].firstIndex(of: old) else { break }
+        match = next
+      }
+      result.append(contentsOf: bytes[start...])
+      return String(decoding: result, as: UTF8.self)
+    }
+    return replaced ?? nil
+  }
+
+  /// Replaces a string of any characters, for `replacing(_:with:)`.
+  func replacingCharacters(_ old: Self, with new: Self) -> Self {
     var result = ""
     var startIndex = self.startIndex
 

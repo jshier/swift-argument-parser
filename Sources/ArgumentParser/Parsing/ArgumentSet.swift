@@ -21,6 +21,10 @@
 struct ArgumentSet {
   var content: [ArgumentDefinition] = []
 
+  /// Where to look for the definitions of a type that were made before, while
+  /// making the sets of many commands.
+  var sharedDefinitions: SharedDefinitions?
+
   init<S: Sequence>(_ arguments: S) where S.Element == ArgumentDefinition {
     self.content = Array(arguments)
   }
@@ -226,6 +230,31 @@ extension ArgumentSet {
     let positionals = content.filter { $0.isPositional }
     guard positionals.count > index else { return nil }
     return positionals[index]
+  }
+}
+
+/// The definitions of the option groups in a tree of commands.
+///
+/// Describing a whole tree needs every command's set, and its commands usually
+/// have the same option groups, so each group is made once.
+final class SharedDefinitions {
+  private var entries:
+    [(
+      type: ParsableArguments.Type, path: [String],
+      definitions: [ArgumentDefinition]
+    )] = []
+
+  func definitions(
+    of type: ParsableArguments.Type, path: [String]
+  ) -> [ArgumentDefinition]? {
+    entries.first(where: { $0.type == type && $0.path == path })?.definitions
+  }
+
+  func save(
+    _ definitions: [ArgumentDefinition], of type: ParsableArguments.Type,
+    path: [String]
+  ) {
+    entries.append((type, path, definitions))
   }
 }
 

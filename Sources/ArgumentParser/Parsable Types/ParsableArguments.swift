@@ -322,9 +322,10 @@ extension ArgumentSetProvider {
 extension ArgumentSet {
   init(
     _ type: ParsableArguments.Type, visibility: ArgumentVisibility,
-    parent: InputKey?
+    parent: InputKey?, sharedDefinitions: SharedDefinitions? = nil
   ) {
     self.init()
+    self.sharedDefinitions = sharedDefinitions
     append(definitionsOf: type, parent: parent)
     if visibility != .private {
       content.removeAll(where: {
@@ -337,6 +338,24 @@ extension ArgumentSet {
   /// the ones that aren't parsed.
   mutating func append(
     definitionsOf type: ParsableArguments.Type, parent: InputKey?
+  ) {
+    // Only an option group can be in several commands.
+    guard let sharedDefinitions, let parent else {
+      makeDefinitions(of: type, parent: parent)
+      return
+    }
+    let path = parent.fullPath
+    if let definitions = sharedDefinitions.definitions(of: type, path: path) {
+      append(contentsOf: definitions)
+      return
+    }
+    let start = content.endIndex
+    makeDefinitions(of: type, parent: parent)
+    sharedDefinitions.save(Array(content[start...]), of: type, path: path)
+  }
+
+  private mutating func makeDefinitions(
+    of type: ParsableArguments.Type, parent: InputKey?
   ) {
     #if DEBUG
     do {

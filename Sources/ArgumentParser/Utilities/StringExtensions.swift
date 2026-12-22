@@ -347,6 +347,45 @@ extension StringProtocol where SubSequence == Substring {
   }
 
   func indentingEachLine(by n: Int) -> String {
+    indentingEachLineByBytes(by: n) ?? indentingEachLineByCharacters(by: n)
+  }
+
+  /// Indents the lines of a string without carriage returns, or returns `nil`
+  /// for one with any.
+  ///
+  /// Nothing else joins a line feed to make a longer character.
+  func indentingEachLineByBytes(by n: Int) -> String? {
+    let newline = UInt8(ascii: "\n")
+    let indented = utf8.withContiguousStorageIfAvailable { bytes -> [UInt8]? in
+      var lineBreaks = 0
+      var hasCarriageReturn = false
+      for byte in bytes {
+        lineBreaks += byte == newline ? 1 : 0
+        hasCarriageReturn = hasCarriageReturn || byte == UInt8(ascii: "\r")
+      }
+      guard !hasCarriageReturn else { return nil }
+
+      let spacer = repeatElement(UInt8(ascii: " "), count: n)
+      var result: [UInt8] = []
+      result.reserveCapacity(bytes.count + (lineBreaks + 1) * n)
+      var start = 0
+      while true {
+        let end = bytes[start...].firstIndex(of: newline) ?? bytes.count
+        if start != end {
+          result.append(contentsOf: spacer)
+          result.append(contentsOf: bytes[start..<end])
+        }
+        guard end != bytes.count else { return result }
+        result.append(newline)
+        start = end + 1
+      }
+    }
+    guard let bytes = indented ?? nil else { return nil }
+    return String(decoding: bytes, as: UTF8.self)
+  }
+
+  /// Indents the lines of any string, for `indentingEachLine(by:)`.
+  func indentingEachLineByCharacters(by n: Int) -> String {
     let lines = self.split(separator: "\n", omittingEmptySubsequences: false)
     let spacer = String(repeating: " ", count: n)
     return lines.map {

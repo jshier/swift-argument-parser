@@ -242,4 +242,54 @@ let jsonSample = """
     #expect(
       sample.wrapped(to: 2) == sample.wrappedCharacters(columns: 2, indent: 0))
   }
+
+  @Test(
+    arguments: [
+      "", "\n", "\n\n", "a", "a\n", "\na", "a\n\nb", "é\n\n日本\u{301}\n\u{301}x",
+      shortSample, longSample, jsonSample,
+    ])
+  func indentingBytesMatchesCharacters(sample: String) throws {
+    for count in [0, 1, 8] {
+      let indented = try #require(sample.indentingEachLineByBytes(by: count))
+      #expect(indented == sample.indentingEachLineByCharacters(by: count))
+    }
+  }
+
+  @Test func carriageReturnsArentIndentedByBytes() {
+    let sample = "a\r\nb\nc"
+    #expect(sample.indentingEachLineByBytes(by: 2) == nil)
+    #expect(sample.indentingEachLine(by: 2) == "  a\r\nb\n  c")
+  }
+
+  /// Escaping replaces ASCII characters by their bytes where that gives what
+  /// replacing characters does.
+  @Test(arguments: ["'", "\\", ":", "[", "-", " "])
+  func replacingBytesMatchesCharacters(old: String) {
+    for sample in [
+      "", old, old + old, "a\(old)", "\(old)a", "a\(old)b\(old)\(old)c",
+      "é a\(old)b é", "a\r\n\(old)\r\nb", "no match", "naïve", longSample,
+    ] {
+      for new in ["", "x", "\\\(old)", "'\\''", "é"] {
+        let expected = sample.replacingCharacters(old, with: new)
+        #expect(sample.replacing(old, with: new) == expected)
+        if sample.utf8.allSatisfy({ $0 < 0x80 }) {
+          #expect(sample.replacingByte(old, with: new) == expected)
+        }
+      }
+    }
+  }
+
+  @Test func replacingBesideOtherCharacters() {
+    // The quotation mark is part of a longer character.
+    let sample = "a'\u{301}b'c"
+    #expect(sample.replacingByte("'", with: "x") == nil)
+    #expect(sample.replacing("'", with: "x") == "a'\u{301}bxc")
+    #expect("é'c".replacing("'", with: "x") == "éxc")
+    // These are equal to characters outside ASCII.
+    for old in [";", "`", "K"] {
+      #expect(old.replacingByte(old, with: "x") == nil)
+    }
+    #expect("\u{37E}".replacing(";", with: "x") == "x")
+    #expect("abab".replacing("ab", with: "c") == "cc")
+  }
 }

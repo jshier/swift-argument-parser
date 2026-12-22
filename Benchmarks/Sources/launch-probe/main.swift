@@ -46,6 +46,9 @@ let cases: [(name: String, run: () throws -> Void)] = [
   ("tree-nested", { consume(try Tree.parseAsRoot(Tree.nestedArguments)) }),
   ("wide-help", { consume(Wide.helpMessage(columns: 80)) }),
   ("wide-error", { error(Wide.self, Wide.unknownOption) }),
+  ("tree-zsh", { consume(Tree.completionScript(for: .zsh)) }),
+  ("tree-bash", { consume(Tree.completionScript(for: .bash)) }),
+  ("tree-fish", { consume(Tree.completionScript(for: .fish)) }),
   ("direct-tiny", { consume(try Direct.Tiny.parseAsRoot(Tiny.arguments)) }),
   ("direct-wide", { consume(try Direct.Wide.parseAsRoot(Wide.arguments)) }),
   ("direct-tree", { consume(try Direct.Tree.parseAsRoot(Tree.arguments)) }),
@@ -55,6 +58,7 @@ let cases: [(name: String, run: () throws -> Void)] = [
   ),
   ("direct-wide-help", { consume(Direct.Wide.helpMessage(columns: 80)) }),
   ("direct-wide-error", { error(Direct.Wide.self, Direct.Wide.unknownOption) }),
+  ("direct-tree-zsh", { consume(Direct.Tree.completionScript(for: .zsh)) }),
 ]
 
 func measure(

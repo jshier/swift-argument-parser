@@ -20,6 +20,7 @@ Add new items at the end of the relevant section under **Unreleased**.
 - Each parse now makes the arguments of a command or subcommand at most once, and only for the subcommands it needs.
 - Default value descriptions, lists of possible values, and completions are now computed when help or completions are shown, instead of on every parse.
 - Naming commands, reading configurations, and describing errors now do less work, most noticeably the first time a program parses its arguments.
+- Completion scripts and other descriptions of a whole tool are now generated in less than half the time, making each option group once instead of once for every subcommand that has it.
 
 ---
 

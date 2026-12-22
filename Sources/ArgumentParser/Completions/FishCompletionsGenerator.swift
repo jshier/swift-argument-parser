@@ -123,6 +123,10 @@ extension CommandInfoV0 {
 
   private var completions: [String] {
     let prefix = "complete -c '\(initialCommand)' -n '"
+    let context = commandContext.joined(separator: separator)
+    let positionalFunction = shouldOfferCompletionsForPositionalFunctionName
+    let flagOrOptionFunction =
+      shouldOfferCompletionsForFlagsOrOptionsFunctionName
     let subcommands = (subcommands ?? []).filter(\.shouldDisplay)
     var positionalIndex = 0
     var positionalComparison = "-eq"
@@ -143,13 +147,13 @@ extension CommandInfoV0 {
           \(prefix)\(
             arg.kind == .positional
             ? """
-            \(shouldOfferCompletionsForPositionalFunctionName) "\(commandContext.joined(separator: separator))" \({
+            \(positionalFunction) "\(context)" \({
               positionalIndex += 1
               return "\(positionalComparison) \(positionalIndex)"
             }())
             """
             : """
-              \(shouldOfferCompletionsForFlagsOrOptionsFunctionName) "\(commandContext.joined(separator: separator))"\
+              \(flagOrOptionFunction) "\(context)"\
               \((arg.isRepeating ? [] : arg.names ?? []).map { " \($0.name)" }.sorted().joined())
               """
           )' \(argumentSegments(arg).joined(separator: separator))
@@ -162,7 +166,7 @@ extension CommandInfoV0 {
       argumentCompletions
       + subcommands.map {
         """
-        \(prefix)\(shouldOfferCompletionsForPositionalFunctionName) "\(commandContext.joined(separator: separator))"\
+        \(prefix)\(positionalFunction) "\(context)"\
          -eq \(positionalIndex)' -fa '\($0.commandName)' -d '\($0.abstract?.fishEscapeForSingleQuotedString() ?? "")'
         """
       }
