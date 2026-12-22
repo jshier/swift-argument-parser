@@ -365,6 +365,8 @@ extension ArgumentSet {
     }
     #endif
 
+    describedInstance = nil
+
     // The properties share their parent's path.
     let path = parent?.fullPath ?? []
 
@@ -375,10 +377,12 @@ extension ArgumentSet {
       var instance = type.init()
       instance._describeProperties(to: &describer)
       self = describer.arguments
+      describedInstance = DescribedInstance(instance)
       return
     }
 
     let children = Mirror(reflecting: type.init()).children
+    if content.isEmpty { content.reserveCapacity(children.count) }
     for child in children {
       guard let label = child.label else { continue }
       let key = InputKey(name: label, path: path)

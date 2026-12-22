@@ -22,8 +22,21 @@ struct DecodedArguments {
     type as? ParsableCommand.Type
   }
 
-  var command: ParsableCommand? {
-    value as? ParsableCommand
+  /// The value, if it was decoded as a command rather than as an option group.
+  ///
+  /// This is kept because casting the value looks up its type's conformance,
+  /// which the runtime has to search for the first time.
+  private(set) var command: ParsableCommand?
+
+  init(type: ParsableArguments.Type, value: ParsableArguments) {
+    self.type = type
+    self.value = value
+  }
+
+  init(type: ParsableCommand.Type, command: ParsableCommand) {
+    self.type = type
+    self.value = command
+    self.command = command
   }
 }
 

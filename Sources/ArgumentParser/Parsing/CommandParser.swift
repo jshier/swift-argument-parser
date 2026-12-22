@@ -224,7 +224,8 @@ extension CommandParser {
     )
     var decodedResult: ParsableCommand
     do {
-      decodedResult = try currentNode.element.decoded(from: decoder)
+      decodedResult = try currentNode.element.decoded(
+        from: decoder, instance: parser.argumentSet.describedInstance)
     } catch {
       // If decoding this command failed, see if they were asking for
       // help before propagating that parsing failure.
@@ -242,7 +243,7 @@ extension CommandParser {
       decodedArguments.append(decoded)
     }
     decodedArguments.append(
-      DecodedArguments(type: currentNode.element, value: decodedResult)
+      DecodedArguments(type: currentNode.element, command: decodedResult)
     )
 
     return decodedResult
@@ -257,9 +258,9 @@ extension CommandParser {
       // after decoding a command, make sure to validate it
       do {
         try parsedCommand.validate()
-        var lastArgument = decodedArguments.removeLast()
-        lastArgument.value = parsedCommand
-        decodedArguments.append(lastArgument)
+        // Decoding the command left it last. Validating it can change it.
+        decodedArguments[decodedArguments.count - 1] = DecodedArguments(
+          type: currentNode.element, command: parsedCommand)
       } catch {
         try checkForBuiltInFlags(split)
         throw CommandError(

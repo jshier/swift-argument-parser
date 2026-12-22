@@ -25,6 +25,10 @@ struct ArgumentSet {
   /// making the sets of many commands.
   var sharedDefinitions: SharedDefinitions?
 
+  /// The instance that handed over the definitions last added, which can be
+  /// given the parsed values instead of a new one.
+  var describedInstance: DescribedInstance?
+
   init<S: Sequence>(_ arguments: S) where S.Element == ArgumentDefinition {
     self.content = Array(arguments)
   }
@@ -231,6 +235,16 @@ extension ArgumentSet {
     guard positionals.count > index else { return nil }
     return positionals[index]
   }
+}
+
+/// An instance of a type that hands over its properties.
+///
+/// A class, because a set that held the instance itself would need the type of
+/// an optional existential, which is slow to make the first time.
+final class DescribedInstance {
+  let value: ParsableArguments
+
+  init(_ value: ParsableArguments) { self.value = value }
 }
 
 /// The definitions of the option groups in a tree of commands.

@@ -39,6 +39,7 @@ public enum DirectParsingMacro: ExtensionMacro {
       return []
     }
 
+    let reserves = "describer.reserveCapacity(\(collector.properties.count))"
     let describes = collector.properties.statements { property in
       "describer.describe(\(property.nameLiteral), &\(property.storage))"
     }
@@ -56,7 +57,7 @@ public enum DirectParsingMacro: ExtensionMacro {
           public mutating func _describeProperties(
             to describer: inout ArgumentParser._PropertyDescriber
           ) {
-            \(raw: describes)
+            \(raw: collector.properties.isEmpty ? "" : "\(reserves)\n\(describes)")
           }
 
           public mutating func _decodeProperties(
@@ -116,7 +117,16 @@ extension [PropertyItem] {
     .joined(separator: "\n")
   }
 
-  var isEmpty: Bool { startIndex == endIndex }
+  /// The most properties there can be, whatever the conditions.
+  var count: Int {
+    reduce(0) { count, item in
+      switch item {
+      case .property: count + 1
+      case .conditional(let clauses):
+        count + (clauses.map(\.items.count).max() ?? 0)
+      }
+    }
+  }
 }
 
 /// Finds a type's wrapped properties, and what the macro can't handle.

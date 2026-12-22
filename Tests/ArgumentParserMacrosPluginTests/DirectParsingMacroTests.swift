@@ -54,6 +54,7 @@ struct DirectParsingMacroTests {
         public mutating func _describeProperties(
           to describer: inout ArgumentParser._PropertyDescriber
         ) {
+          describer.reserveCapacity(5)
           describer.describe("name", &_name)
           describer.describe("verbose", &_verbose)
           describer.describe("files", &_files)
@@ -103,6 +104,7 @@ struct DirectParsingMacroTests {
         public mutating func _describeProperties(
           to describer: inout ArgumentParser._PropertyDescriber
         ) {
+          describer.reserveCapacity(1)
           describer.describe("count", &_count)
         }
 
@@ -175,6 +177,7 @@ struct DirectParsingMacroTests {
         public mutating func _describeProperties(
           to describer: inout ArgumentParser._PropertyDescriber
         ) {
+          describer.reserveCapacity(3)
           describer.describe("default", &_default)
           describer.describe("dry run", &`_dry run`)
           describer.describe("größe", &_größe)
@@ -236,6 +239,7 @@ struct DirectParsingMacroTests {
         public mutating func _describeProperties(
           to describer: inout ArgumentParser._PropertyDescriber
         ) {
+          describer.reserveCapacity(3)
           describer.describe("first", &_first)
           #if os(macOS)
           describer.describe("second", &_second)
@@ -341,6 +345,7 @@ struct DirectParsingMacroTests {
         public mutating func _describeProperties(
           to describer: inout ArgumentParser._PropertyDescriber
         ) {
+          describer.reserveCapacity(1)
           describer.describe("name", &_name)
         }
 

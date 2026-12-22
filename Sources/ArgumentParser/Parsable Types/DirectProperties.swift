@@ -29,6 +29,11 @@ public struct _PropertyDescriber {
       for: InputKey(property: name, path: path), to: &arguments)
   }
 
+  /// Makes room for the definitions of the given number of properties.
+  public mutating func reserveCapacity(_ count: Int) {
+    if arguments.content.isEmpty { arguments.content.reserveCapacity(count) }
+  }
+
   /// Adds an option's definition.
   public mutating func describe<Value>(
     _ name: String, _ property: inout Option<Value>
@@ -55,6 +60,10 @@ public struct _PropertyDescriber {
     _ name: String, _ property: inout OptionGroup<Value>
   ) {
     append(name, property._parsedValue)
+    // Keep the group's own instance, for decoding.
+    if let instance = arguments.describedInstance?.value as? Value {
+      property = OptionGroup(_parsedValue: .value(instance))
+    }
   }
 
   /// Accepts a parent command, which has no definitions.
@@ -109,8 +118,12 @@ public struct _PropertyDecoder {
     _ name: String, into property: inout OptionGroup<Value>
   ) throws {
     let key = InputKey(property: name, path: path)
+    var instance: DescribedInstance?
+    if case .value(let value) = property._parsedValue {
+      instance = DescribedInstance(value)
+    }
     property = try OptionGroup(decoder: decoder) {
-      try Value.decoded(from: decoder, key: key)
+      try Value.decoded(from: decoder, key: key, instance: instance)
     }
   }
 
@@ -146,13 +159,15 @@ extension ParsableArguments {
   ///   - decoder: The decoder that holds the values.
   ///   - key: The key of the property that holds the instance, or `nil` for a
   ///     command.
+  ///   - instance: An instance whose properties have only been described.
   /// - Returns: The new instance.
   /// - Throws: If a value is missing or an option group isn't valid.
   static func decoded(
-    from decoder: ArgumentDecoder, key: InputKey? = nil
+    from decoder: ArgumentDecoder, key: InputKey? = nil,
+    instance: DescribedInstance? = nil
   ) throws -> Self {
     if _handsOverProperties {
-      var instance = Self()
+      var instance = instance?.value as? Self ?? Self()
       try instance._decodeProperties(
         from: _PropertyDecoder(decoder: decoder, path: key?.fullPath ?? []))
       return instance
