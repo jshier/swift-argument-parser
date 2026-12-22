@@ -8,3 +8,5 @@
 *.docc-build
 *.vs
 Package.resolved
+/Benchmarks/.build
+/Benchmarks/.benchmarkBaselines

@@ -1,0 +1,12 @@
+#!/bin/bash
+# Makes DirectBenchmarkCommands' source from BenchmarkCommands': the same
+# commands, nested in `Direct`, each with `@DirectParsing`.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+perl -0pe '
+  s/^public import ArgumentParser\n/public import ArgumentParser\nimport ArgumentParserMacros\n\n\/\/ Made by Scripts\/direct-commands. Change BenchmarkCommands instead.\n\n\/\/ swift-format-ignore-file\n\npublic enum Direct {}\npublic protocol DirectTreeLeaf: ParsableCommand {}\n/m;
+  s/^public protocol TreeLeaf.*\n//m;
+  s/\bTreeLeaf\b/DirectTreeLeaf/g; s/DirectDirect/Direct/g;
+  s/^public (struct|enum) (\w+)(: [^\n]*)? \{\n(.*?)^\}\n/my ($k,$n,$c,$b)=($1,$2,$3,$4); $n eq "Direct" ? $& : "extension Direct {\n" . (($c =~ m{Parsable|TreeLeaf}) ? "  \@DirectParsing\n" : "") . "public $k $n$c {\n$b}\n}\n"/gmse;
+' Sources/BenchmarkCommands/Commands.swift \
+  > Sources/DirectBenchmarkCommands/Commands.swift
