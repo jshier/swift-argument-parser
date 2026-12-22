@@ -36,19 +36,19 @@ The first parse in a process (`launch-cost`, millions of instructions):
 | Case | Before | After | With `@DirectParsing` |
 |---|---:|---:|---:|
 | Two options | 2.79 | 2.04 | 0.84 |
-| Thirty options | 5.56 | 3.57 | 1.32 |
-| A subcommand with option groups | 11.42 | 4.28 | 2.58 |
-| Help, thirty options | 8.40 | 4.58 | 2.94 |
-| An unknown option, thirty options | 11.99 | 5.69 | 3.39 |
-| A zsh completion script | | 7.34 | 6.00 |
+| Thirty options | 5.56 | 3.59 | 1.27 |
+| A subcommand with option groups | 11.42 | 4.28 | 2.54 |
+| Help, thirty options | 8.40 | 4.58 | 2.92 |
+| An unknown option, thirty options | 11.99 | 5.69 | 3.33 |
+| A zsh completion script | | 7.34 | 5.99 |
 
 Repeated parses (package-benchmark, median instructions and mallocs):
 
 | Case | Before | After | With `@DirectParsing` |
 |---|---:|---:|---:|
-| Two options | 396 K, 128 | 169 K, 39 | 103 K, 26 |
-| Thirty options | 2.92 M, 784 | 1.54 M, 230 | 0.54 M, 100 |
-| A subcommand with option groups | 8.46 M, 2,649 | 1.33 M, 287 | 0.81 M, 195 |
+| Two options | 396 K, 128 | 169 K, 39 | 100 K, 26 |
+| Thirty options | 2.92 M, 784 | 1.54 M, 230 | 0.48 M, 100 |
+| A subcommand with option groups | 8.46 M, 2,649 | 1.33 M, 287 | 0.78 M, 195 |
 | Help, thirty options | 6.51 M, 1,745 | 2.42 M, 754 | |
 | An unknown option, thirty options | 10.0 M, 2,821 | 3.48 M, 528 | |
 | A zsh completion script | 23.0 M, 3,842 | 5.18 M, 1,450 | |
@@ -64,3 +64,7 @@ What the first parse taught:
   value on with the type it had instead.
 - Making definitions wait until they're needed has a fixed cost the first time,
   about 0.04 M, so types with fewer than eight properties don't.
+- Inlining into clients has little left to give. Compiled as one module with its
+  commands, the library takes 0 to 4% fewer instructions for a first parse without
+  the macro, and 12% fewer for a wide command with it. Only the thin layer that
+  the macro's code calls is `@inlinable`, which gets about half of the latter.

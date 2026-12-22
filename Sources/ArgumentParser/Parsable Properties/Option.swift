@@ -50,6 +50,7 @@
 ///     Congrats on making it to the ripe old age of 28!
 @propertyWrapper
 public struct Option<Value>: Decodable, ParsedWrapper {
+  @usableFromInline
   internal var _parsedValue: Parsed<Value>
 
   internal init(_parsedValue: Parsed<Value>) {

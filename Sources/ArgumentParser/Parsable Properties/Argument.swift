@@ -45,6 +45,7 @@
 public struct Argument<Value>:
   Decodable, ParsedWrapper
 {
+  @usableFromInline
   internal var _parsedValue: Parsed<Value>
 
   internal init(_parsedValue: Parsed<Value>) {

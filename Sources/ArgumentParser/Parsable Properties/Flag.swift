@@ -70,6 +70,7 @@
 ///     Error: Missing one of: '--add', '--multiply'
 @propertyWrapper
 public struct Flag<Value>: Decodable, ParsedWrapper {
+  @usableFromInline
   internal var _parsedValue: Parsed<Value>
 
   internal init(_parsedValue: Parsed<Value>) {

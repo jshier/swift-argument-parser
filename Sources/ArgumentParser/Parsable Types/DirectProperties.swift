@@ -32,9 +32,9 @@ public struct _PropertyDescriber {
   // one takes its type's metadata, which nothing else here needs, and which is
   // slow to make the first time.
 
-  private mutating func append<Value>(_ name: String, _ value: Parsed<Value>) {
-    value.appendArguments(
-      for: InputKey(property: name, path: path), to: &arguments)
+  @usableFromInline
+  mutating func append(_ name: String, _ definition: PropertyDefinition) {
+    definition.append(InputKey(property: name, path: path), &arguments)
   }
 
   /// Prepares for the given number of properties.
@@ -52,26 +52,38 @@ public struct _PropertyDescriber {
   }
 
   /// Adds an option's definition.
+  @inlinable
   public mutating func describe<Value>(
     _ name: String, _ property: inout Option<Value>
   ) {
-    append(name, property._parsedValue)
+    guard case .definition(let definition) = property._parsedValue else {
+      return
+    }
+    append(name, definition)
   }
 
   /// Adds an option's definition, which can wait until its name is used.
+  @inlinable
   public mutating func describe<Value>(
     _ name: String, _ property: inout Option<Value>, long: String?,
     short: Character?
   ) {
-    append(name, property._parsedValue, long: long, short: short)
+    guard case .definition(let definition) = property._parsedValue else {
+      return
+    }
+    append(name, definition, long: long, short: short)
   }
 
   /// Adds a flag's definition, which can wait until its name is used.
+  @inlinable
   public mutating func describe(
     _ name: String, _ property: inout Flag<Bool>, long: String?,
     short: Character?
   ) {
-    append(name, property._parsedValue, long: long, short: short)
+    guard case .definition(let definition) = property._parsedValue else {
+      return
+    }
+    append(name, definition, long: long, short: short)
   }
 
   /// Accepts a property whose wrapper is only named like an option's or a
@@ -81,40 +93,50 @@ public struct _PropertyDescriber {
     short: Character?
   ) {}
 
-  private mutating func append<Value>(
-    _ name: String, _ value: Parsed<Value>, long: String?, short: Character?
+  @usableFromInline
+  mutating func append(
+    _ name: String, _ definition: PropertyDefinition, long: String?,
+    short: Character?
   ) {
-    guard defersDefinitions, let context = arguments.context,
-      case .definition(let appendDefinition) = value
-    else {
-      append(name, value)
+    guard defersDefinitions, let context = arguments.context else {
+      append(name, definition)
       return
     }
     context.deferred.append(
       DeferredDefinition(
         long: long, short: short, key: InputKey(property: name, path: path),
-        appendDefinition: appendDefinition, position: arguments.count))
+        appendDefinition: definition.append, position: arguments.count))
   }
 
   /// Adds an argument's definition.
+  @inlinable
   public mutating func describe<Value>(
     _ name: String, _ property: inout Argument<Value>
   ) {
-    append(name, property._parsedValue)
+    guard case .definition(let definition) = property._parsedValue else {
+      return
+    }
+    append(name, definition)
   }
 
   /// Adds a flag's definitions.
+  @inlinable
   public mutating func describe<Value>(
     _ name: String, _ property: inout Flag<Value>
   ) {
-    append(name, property._parsedValue)
+    guard case .definition(let definition) = property._parsedValue else {
+      return
+    }
+    append(name, definition)
   }
 
   /// Adds the definitions of an option group's properties.
   public mutating func describe<Value>(
     _ name: String, _ property: inout OptionGroup<Value>
   ) {
-    append(name, property._parsedValue)
+    if case .definition(let definition) = property._parsedValue {
+      append(name, definition)
+    }
     // Keep the group's own instance, for decoding.
     if let instance = arguments.context?.describedInstance as? Value {
       property = OptionGroup(_parsedValue: .value(instance))
@@ -137,26 +159,39 @@ public struct _PropertyDecoder {
   let decoder: ArgumentDecoder
   let path: [String]
 
-  /// Sets a property to its parsed value, or to its initial one if its
-  /// definition was deferred and never needed.
-  private func decode<Value>(
+  /// Returns a property's parsed value, or its initial one if its definition
+  /// was deferred and never needed.
+  @usableFromInline
+  func value(
+    _ name: String, _ definition: PropertyDefinition?
+  ) -> Any? {
+    let key = InputKey(property: name, path: path)
+    if let element = decoder.element(forKey: key) { return element.value }
+    return definition.flatMap {
+      decoder.initialValues.initialValue(from: $0.append, key)
+    }
+  }
+
+  @usableFromInline
+  func missingValueError(_ name: String) -> any Error {
+    ParserError.noValue(forKey: InputKey(property: name, path: path))
+  }
+
+  @inlinable
+  func decode<Value>(
     _ name: String, into property: inout Parsed<Value>
   ) throws {
-    let key = InputKey(property: name, path: path)
-    var value: Any?
-    if let element = decoder.element(forKey: key) {
-      value = element.value
-    } else if case .definition(let appendDefinition) = property {
-      value = decoder.initialValues.initialValue(from: appendDefinition, key)
-    }
+    var definition: PropertyDefinition?
+    if case .definition(let closure) = property { definition = closure }
     // Without a value, this gives an optional's `nil`.
-    guard let value = value as? Value else {
-      throw ParserError.noValue(forKey: key)
+    guard let value = value(name, definition) as? Value else {
+      throw missingValueError(name)
     }
     property = .value(value)
   }
 
   /// Sets an option to its parsed value.
+  @inlinable
   public func decode<Value>(
     _ name: String, into property: inout Option<Value>
   ) throws {
@@ -164,6 +199,7 @@ public struct _PropertyDecoder {
   }
 
   /// Sets an argument to its parsed value.
+  @inlinable
   public func decode<Value>(
     _ name: String, into property: inout Argument<Value>
   ) throws {
@@ -171,6 +207,7 @@ public struct _PropertyDecoder {
   }
 
   /// Sets a flag to its parsed value.
+  @inlinable
   public func decode<Value>(
     _ name: String, into property: inout Flag<Value>
   ) throws {

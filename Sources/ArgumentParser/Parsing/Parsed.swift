@@ -9,19 +9,26 @@
 //
 //===----------------------------------------------------------------------===//
 
+/// How to make a property's definitions.
+@usableFromInline
+struct PropertyDefinition {
+  let append: (InputKey, inout ArgumentSet) -> Void
+}
+
+@usableFromInline
 enum Parsed<Value> {
   /// The definition of how this value is to be parsed from command-line arguments.
   ///
   /// Internally, this appends to an `ArgumentSet`, but that’s not `public` since
   /// it’s an implementation detail.
   case value(Value)
-  case definition((InputKey, inout ArgumentSet) -> Void)
+  case definition(PropertyDefinition)
 
   /// Creates a definition from a closure that appends it to an argument set.
   internal init(
     _ appendDefinition: @escaping (InputKey, inout ArgumentSet) -> Void
   ) {
-    self = .definition(appendDefinition)
+    self = .definition(PropertyDefinition(append: appendDefinition))
   }
 
   /// Appends the definitions of the property with the given key.
@@ -30,8 +37,8 @@ enum Parsed<Value> {
     case .value:
       fatalError(
         "Trying to get the argument set from a resolved/parsed property.")
-    case .definition(let appendDefinition):
-      appendDefinition(key, &set)
+    case .definition(let definition):
+      definition.append(key, &set)
     }
   }
 }
