@@ -13,6 +13,7 @@ Add new items at the end of the relevant section under **Unreleased**.
 ### Changes
 
 - Parsing a command now builds its arguments once instead of twice, initializing and reflecting the command half as often.
+- The check for `--generate-completion-script` now builds its parsers only when an argument starts with that flag, instead of on every parse.
 
 ---
 
