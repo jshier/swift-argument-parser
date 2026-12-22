@@ -791,3 +791,52 @@ extension SplitArgumentTests {
     try expectElementEqual(sut, at: 0, .option(.name(.long("out"))))
   }
 }
+
+// MARK: - Fast paths
+
+extension SplitArgumentTests {
+  /// Splitting recognizes the common forms by their bytes, which must give
+  /// what `parseIndividualArg` does.
+  @Test(
+    arguments: [
+      "--name", "--name=value", "--name=", "--n", "--=", "--=x", "--a=b=c",
+      "--name=é", "--é", "--é=x", "--naïve=x", "--name=\u{301}x",
+      "--name\u{301}",
+      "--na\rme", "--name=\r\n", "-n", "-name", "-n=x", "-", "x", "", "é",
+      "-\u{301}x", "--\u{301}x", "a--b", "=--x", "-é",
+    ])
+  func splittingMatchesIndividualParsing(argument: String) throws {
+    let split = try SplitArguments(arguments: [argument])
+    #expect(Array(split.elements) == (try parseIndividualArg(argument, at: 0)))
+  }
+
+  @Test(arguments: ["---", "---x", "----"])
+  func splittingRefusesExtraDashes(argument: String) {
+    #expect(throws: ParserError.self) {
+      try SplitArguments(arguments: [argument])
+    }
+  }
+
+  /// Removing several positions at once leaves what removing each one does.
+  @Test func removingAllMatchesRemovingEach() throws {
+    var split = try SplitArguments(arguments: [
+      "a", "-xyz", "--name", "b", "-pq", "c", "--", "-d", "e",
+    ])
+    _ = split.popNext()
+    let positions = split.elements.map {
+      InputOrigin.Element.argumentIndex($0.index)
+    }
+    // Every combination of up to 12 of the 14 or so positions.
+    let count = min(positions.count, 12)
+    for combination in 0..<(1 << count) {
+      let removed = (0..<count).filter { combination & (1 << $0) != 0 }
+        .map { positions[$0] }
+      var together = split
+      together.removeAll(
+        in: InputOrigin(elements: removed + [.defaultValue]))
+      var oneByOne = split
+      for position in removed.reversed() { oneByOne.remove(at: position) }
+      #expect(Array(together.elements) == Array(oneByOne.elements))
+    }
+  }
+}

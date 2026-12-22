@@ -56,4 +56,61 @@ extension InputOriginTests {
     let inputOrigin = InputOrigin(elements: tcData.elements)
     #expect(inputOrigin.isDefaultValue == tcData.expectedIsDefaultValue)
   }
+
+  private static func element(
+    _ input: Int, _ sub: Int? = nil
+  ) -> InputOrigin.Element {
+    .argumentIndex(
+      SplitArguments.Index(
+        inputIndex: SplitArguments.InputIndex(rawValue: input),
+        subIndex: sub.map { .sub($0) } ?? .complete))
+  }
+
+  /// Every way of adding elements gives the unique ones in order, however
+  /// they're split between two origins.
+  @Test func elementsAreUniqueAndSorted() {
+    let elements: [InputOrigin.Element] = [
+      Self.element(3), Self.element(1, 1), Self.element(1), .defaultValue,
+      Self.element(3), Self.element(1, 0), Self.element(2),
+    ]
+    let sorted = [
+      Self.element(1), Self.element(1, 0), Self.element(1, 1),
+      Self.element(2), Self.element(3), .defaultValue,
+    ]
+    #expect(InputOrigin(elements: elements).elements == sorted)
+
+    for split in 0...elements.count {
+      let first = InputOrigin(elements: Array(elements[..<split]))
+      let second = InputOrigin(elements: Array(elements[split...]))
+      var union = first
+      union.formUnion(second)
+      #expect(union == InputOrigin(elements: elements))
+      #expect(union.elements == sorted)
+
+      var reversed = second
+      reversed.formUnion(first)
+      #expect(reversed == union)
+    }
+  }
+
+  @Test func emptyAndSingleElements() {
+    let empty = InputOrigin()
+    #expect(empty.isEmpty)
+    #expect(empty.elements == [])
+    #expect(empty.soleElement == nil)
+
+    let one = empty.inserting(Self.element(4))
+    #expect(!one.isEmpty)
+    #expect(one.soleElement == Self.element(4))
+    #expect(one.firstElement == Self.element(4))
+    #expect(one.inserting(Self.element(4)) == one)
+
+    let two = one.inserting(Self.element(2))
+    #expect(two.soleElement == nil)
+    #expect(two.firstElement == Self.element(2))
+    var visited: [InputOrigin.Element] = []
+    // swift-format-ignore: ReplaceForEachWithForLoop
+    two.forEach { visited.append($0) }
+    #expect(visited == [Self.element(2), Self.element(4)])
+  }
 }

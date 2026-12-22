@@ -58,24 +58,54 @@ struct InputOrigin: Equatable, ExpressibleByArrayLiteral {
     }
   }
 
-  private var _elements: Set<Element> = []
+  /// The elements, unique and in ascending order.
+  ///
+  /// Nearly every origin has no elements or one, so those are stored without
+  /// allocating. `many` always holds at least two, which makes equal origins
+  /// have equal storage.
+  private enum Storage: Equatable {
+    case none
+    case one(Element)
+    case many([Element])
+  }
+
+  private var storage: Storage = .none
+
   var elements: [Element] {
-    Array(_elements).sorted()
+    switch storage {
+    case .none: return []
+    case .one(let element): return [element]
+    case .many(let elements): return elements
+    }
+  }
+
+  var isEmpty: Bool {
+    if case .none = storage { return true }
+    return false
+  }
+
+  /// The only element, if there's exactly one.
+  var soleElement: Element? {
+    if case .one(let element) = storage { return element }
+    return nil
   }
 
   var firstElement: Element {
-    guard !elements.isEmpty else {
-      fatalError("Invalid 'InputOrigin' with no positions")
+    switch storage {
+    case .none: fatalError("Invalid 'InputOrigin' with no positions")
+    case .one(let element): return element
+    case .many(let elements): return elements[0]
     }
-    return elements[0]
   }
 
+  init() {}
+
   init(elements: [Element]) {
-    _elements = Set(elements)
+    for element in elements { insert(element) }
   }
 
   init(element: Element) {
-    _elements = Set([element])
+    storage = .one(element)
   }
 
   init(arrayLiteral elements: Element...) {
@@ -87,29 +117,102 @@ struct InputOrigin: Equatable, ExpressibleByArrayLiteral {
   }
 
   mutating func insert(_ other: Element) {
-    guard !_elements.contains(other) else { return }
-    _elements.insert(other)
+    switch storage {
+    case .none:
+      storage = .one(other)
+    case .one(let element):
+      if other == element { return }
+      storage = .many(element < other ? [element, other] : [other, element])
+    case .many(var elements):
+      // Leave `elements` as the array's only owner while it changes.
+      storage = .none
+      elements.insertSorted(other)
+      storage = .many(elements)
+    }
   }
 
   func inserting(_ other: Element) -> Self {
-    guard !_elements.contains(other) else { return self }
     var result = self
     result.insert(other)
     return result
   }
 
   mutating func formUnion(_ other: InputOrigin) {
-    _elements.formUnion(other._elements)
+    switch other.storage {
+    case .none:
+      break
+    case .one(let element):
+      insert(element)
+    case .many(let others):
+      switch storage {
+      case .none:
+        storage = other.storage
+      case .one(let element):
+        storage = other.storage
+        insert(element)
+      case .many(var elements):
+        storage = .none
+        // Origins are nearly always joined in the order of the input.
+        // swift-format-ignore: NeverForceUnwrap
+        // `many` is never empty.
+        if elements.last! < others[0] {
+          elements.append(contentsOf: others)
+        } else {
+          elements = Self.merging(elements, others)
+        }
+        storage = .many(elements)
+      }
+    }
   }
 
   func forEach(_ closure: (Element) -> Void) {
-    _elements.forEach(closure)
+    switch storage {
+    case .none: break
+    case .one(let element): closure(element)
+    // swift-format-ignore: ReplaceForEachWithForLoop
+    case .many(let elements): elements.forEach(closure)
+    }
+  }
+
+  /// Returns the unique elements of two sorted arrays, sorted.
+  private static func merging(
+    _ left: [Element], _ right: [Element]
+  ) -> [Element] {
+    var result: [Element] = []
+    result.reserveCapacity(left.count + right.count)
+    var l = 0
+    var r = 0
+    while l < left.count, r < right.count {
+      if left[l] < right[r] {
+        result.append(left[l])
+        l += 1
+      } else {
+        if left[l] == right[r] { l += 1 }
+        result.append(right[r])
+        r += 1
+      }
+    }
+    result.append(contentsOf: left[l...])
+    result.append(contentsOf: right[r...])
+    return result
+  }
+}
+
+extension Array where Element == InputOrigin.Element {
+  /// Inserts the element at its place in this sorted array, unless it's
+  /// already there.
+  fileprivate mutating func insertSorted(_ element: Element) {
+    var index = endIndex
+    while index > startIndex, element < self[index - 1] { index -= 1 }
+    if index > startIndex, self[index - 1] == element { return }
+    insert(element, at: index)
   }
 }
 
 extension InputOrigin {
   var isDefaultValue: Bool {
-    _elements.count == 1 && _elements.first == .defaultValue
+    if case .one(.defaultValue) = storage { return true }
+    return false
   }
 }
 
