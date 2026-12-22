@@ -224,7 +224,7 @@ extension CommandParser {
     )
     var decodedResult: ParsableCommand
     do {
-      decodedResult = try currentNode.element.init(from: decoder)
+      decodedResult = try currentNode.element.decoded(from: decoder)
     } catch {
       // If decoding this command failed, see if they were asking for
       // help before propagating that parsing failure.

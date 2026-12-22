@@ -61,7 +61,16 @@ final class ArgumentDecoder: Decoder {
 }
 
 extension ArgumentDecoder {
-  fileprivate func element(forKey key: InputKey) -> ParsedValues.Element? {
+  /// Returns the instance of the given type that was decoded before, if any.
+  func previousValue<T>(_ type: T.Type) -> T? {
+    previouslyDecoded.first(where: { type == $0.type })?.value as? T
+  }
+
+  func saveValue<T: ParsableArguments>(_ value: T, type: T.Type = T.self) {
+    previouslyDecoded.append(DecodedArguments(type: type, value: value))
+  }
+
+  func element(forKey key: InputKey) -> ParsedValues.Element? {
     guard let element = values.element(forKey: key) else { return nil }
     usedOrigins.formUnion(element.inputOrigin)
     return element
@@ -202,6 +211,15 @@ where K: CodingKey {
   }
 }
 
+/// The coding key of a property that's known only by its name.
+private struct PropertyCodingKey: CodingKey {
+  var stringValue: String
+  var intValue: Int? { nil }
+
+  init(stringValue: String) { self.stringValue = stringValue }
+  init?(intValue: Int) { nil }
+}
+
 /// The decoder given to each property.
 ///
 /// A class, so that passing it as a `Decoder` doesn't allocate each time.
@@ -225,6 +243,16 @@ final class SingleValueDecoder: Decoder {
     self.codingKey = codingKey
     self.key = key
     self.parsedElement = parsedElement
+  }
+
+  /// Creates a decoder for the property with the given key.
+  convenience init(underlying: ArgumentDecoder, key: InputKey) {
+    self.init(
+      underlying: underlying,
+      parentPath: key.path.map { PropertyCodingKey(stringValue: $0) },
+      codingKey: PropertyCodingKey(stringValue: key.name),
+      key: key,
+      parsedElement: underlying.element(forKey: key))
   }
 
   func container<K>(keyedBy type: K.Type) throws -> KeyedDecodingContainer<K>
@@ -254,16 +282,6 @@ final class SingleValueDecoder: Decoder {
   func singleValueContainer() throws -> SingleValueDecodingContainer {
     SingleValueContainer(
       underlying: self, codingPath: codingPath, parsedElement: parsedElement)
-  }
-
-  /// Returns the instance of the given type that was decoded before, if any.
-  func previousValue<T>(_ type: T.Type) -> T? {
-    underlying.previouslyDecoded.first(where: { type == $0.type })?.value as? T
-  }
-
-  func saveValue<T: ParsableArguments>(_ value: T, type: T.Type = T.self) {
-    underlying.previouslyDecoded.append(
-      DecodedArguments(type: type, value: value))
   }
 
   struct SingleValueContainer: SingleValueDecodingContainer {

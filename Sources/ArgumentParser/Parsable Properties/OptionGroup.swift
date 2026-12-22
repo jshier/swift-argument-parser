@@ -48,15 +48,20 @@ public struct OptionGroup<Value: ParsableArguments>: Decodable, ParsedWrapper {
   }
 
   public init(from _decoder: Decoder) throws {
-    if let d = _decoder as? SingleValueDecoder,
-      let value = d.previousValue(Value.self)
-    {
+    try self.init(decoder: (_decoder as? SingleValueDecoder)?.underlying) {
+      try Self(_decoder: _decoder).wrappedValue
+    }
+  }
+
+  /// Creates a group with the value that was decoded for an earlier command,
+  /// or decodes one and saves it for the next, and validates it.
+  init(decoder: ArgumentDecoder?, decode: () throws -> Value) throws {
+    if let value = decoder?.previousValue(Value.self) {
       self.init(_parsedValue: .value(value))
     } else {
-      try self.init(_decoder: _decoder)
-      if let d = _decoder as? SingleValueDecoder {
-        d.saveValue(wrappedValue)
-      }
+      let value = try decode()
+      self.init(_parsedValue: .value(value))
+      decoder?.saveValue(value)
     }
 
     do {

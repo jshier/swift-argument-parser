@@ -56,6 +56,12 @@ struct InputKey: Hashable {
     self.init(codingKey: codingKey, path: path.map { $0.stringValue })
   }
 
+  /// Constructs the input key of the property with the given name.
+  init(property name: String, path: [String]) {
+    self.name = name
+    self.path = path
+  }
+
   /// Constructs a new input key from the given coding key and parent path.
   init(codingKey: some CodingKey, path: [String]) {
     self.name = codingKey.stringValue

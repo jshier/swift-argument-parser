@@ -34,6 +34,21 @@ public protocol ParsableArguments: Decodable, _SendableMetatype {
   ///
   /// Defaults to `"\(_errorLabel): "`.
   static var _errorPrefix: String { get }
+
+  /// Whether this type implements `_describeProperties(to:)` and
+  /// `_decodeProperties(from:)` (experimental).
+  ///
+  /// The `DirectParsing` macro implements all three. By default, a type is
+  /// reflected and decoded instead.
+  static var _handsOverProperties: Bool { get }
+
+  /// Passes every property to the given describer, in the order they're
+  /// declared (experimental).
+  mutating func _describeProperties(to describer: inout _PropertyDescriber)
+
+  /// Sets every property from the given decoder, in the order they're declared
+  /// (experimental).
+  mutating func _decodeProperties(from decoder: _PropertyDecoder) throws
 }
 
 /// A type that provides the `ParsableCommand` interface to a `ParsableArguments` type.
@@ -333,6 +348,17 @@ extension ArgumentSet {
 
     // The properties share their parent's path.
     let path = parent?.fullPath ?? []
+
+    if type._handsOverProperties {
+      var describer = _PropertyDescriber(arguments: self, path: path)
+      // Leave the describer as the definitions' only owner.
+      self = ArgumentSet()
+      var instance = type.init()
+      instance._describeProperties(to: &describer)
+      self = describer.arguments
+      return
+    }
+
     let children = Mirror(reflecting: type.init()).children
     for child in children {
       guard let label = child.label else { continue }

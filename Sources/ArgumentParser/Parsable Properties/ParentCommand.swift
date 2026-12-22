@@ -49,7 +49,7 @@ public struct ParentCommand<Value: ParsableCommand>: Decodable, ParsedWrapper {
 
   public init(from _decoder: Decoder) throws {
     if let d = _decoder as? SingleValueDecoder,
-      let value = d.previousValue(Value.self)
+      let value = d.underlying.previousValue(Value.self)
     {
       self.init(_parsedValue: .value(value))
     } else {

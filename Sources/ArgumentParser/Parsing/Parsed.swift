@@ -23,6 +23,17 @@ enum Parsed<Value> {
   ) {
     self = .definition(appendDefinition)
   }
+
+  /// Appends the definitions of the property with the given key.
+  func appendArguments(for key: InputKey, to set: inout ArgumentSet) {
+    switch self {
+    case .value:
+      fatalError(
+        "Trying to get the argument set from a resolved/parsed property.")
+    case .definition(let appendDefinition):
+      appendDefinition(key, &set)
+    }
+  }
 }
 
 // Note: This type uses `@unchecked Sendable` to work around a sendability
@@ -66,13 +77,7 @@ extension ParsedWrapper {
   }
 
   func appendArguments(for key: InputKey, to set: inout ArgumentSet) {
-    switch _parsedValue {
-    case .value:
-      fatalError(
-        "Trying to get the argument set from a resolved/parsed property.")
-    case .definition(let appendDefinition):
-      appendDefinition(key, &set)
-    }
+    _parsedValue.appendArguments(for: key, to: &set)
   }
 }
 

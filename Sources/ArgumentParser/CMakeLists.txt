@@ -18,6 +18,7 @@ add_library(ArgumentParser
   "Parsable Types/AsyncParsableCommand.swift"
   "Parsable Types/CommandGroup.swift"
   "Parsable Types/CommandConfiguration.swift"
+  "Parsable Types/DirectProperties.swift"
   "Parsable Types/EnumerableFlag.swift"
   "Parsable Types/ExpressibleByArgument.swift"
   "Parsable Types/ParsableArguments.swift"
