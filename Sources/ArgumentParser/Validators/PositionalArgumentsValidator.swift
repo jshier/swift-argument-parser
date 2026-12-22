@@ -15,6 +15,11 @@
 /// positional array argument, and it must be the last positional argument
 /// in the argument list. Any other configuration leads to ambiguity in
 /// parsing the arguments.
+///
+/// An array with the `.postTerminator` parsing strategy is the exception:
+/// it takes only the inputs after the `--` terminator, so it can appear
+/// alongside other positional arguments, including another array, in any
+/// order. At most one such array is allowed.
 struct PositionalArgumentsValidator: ParsableArgumentsValidator {
   struct Error: ParsableArgumentsValidatorError, CustomStringConvertible {
     let repeatedPositionalArgument: String
@@ -47,6 +52,19 @@ struct PositionalArgumentsValidator: ParsableArgumentsValidator {
         return parsed.argumentSet(for: key)
       }
 
+    // Only one array can take what follows `--`.
+    let postTerminators = sets.lazy.flatMap(\.content).filter {
+      $0.isPositional && $0.parsingStrategy == .postTerminator
+    }
+    if let first = postTerminators.first,
+      let second = postTerminators.dropFirst().first
+    {
+      // swift-format-ignore: NeverForceUnwrap
+      return Error(
+        repeatedPositionalArgument: first.help.keys.first!.name,
+        positionalArgumentFollowingRepeated: second.help.keys.first!.name)
+    }
+
     guard
       let repeatedPositional = sets.firstIndex(where: {
         $0.firstRepeatedPositionalArgument != nil
@@ -76,11 +94,17 @@ struct PositionalArgumentsValidator: ParsableArgumentsValidator {
 }
 
 extension ArgumentSet {
+  // A `.postTerminator` array takes only what follows `--`, so it never
+  // competes with the positionals before it, nor they with it.
   fileprivate var firstPositionalArgument: ArgumentDefinition? {
-    content.first(where: { $0.isPositional })
+    content.first(where: {
+      $0.isPositional && $0.parsingStrategy != .postTerminator
+    })
   }
 
   fileprivate var firstRepeatedPositionalArgument: ArgumentDefinition? {
-    content.first(where: { $0.isRepeatingPositional })
+    content.first(where: {
+      $0.isRepeatingPositional && $0.parsingStrategy != .postTerminator
+    })
   }
 }
