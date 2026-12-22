@@ -433,3 +433,42 @@ extension RepeatingEndToEndTests {
     #expect(timeFor40 < timeFor20 * 10)
   }
 }
+
+// MARK: - Many values
+
+private struct ManyValues: ParsableArguments {
+  @Flag(name: .shortAndLong) var verbose = false
+  @Flag(name: .short) var extra = false
+  @Option(name: .shortAndLong) var define: [String] = ["default"]
+  @Argument var files: [String] = []
+}
+
+extension RepeatingEndToEndTests {
+  /// Parses inputs as long as a shell's wildcard gives.
+  @Test func manyValues() {
+    let files = (0..<5000).map { "file\($0)" }
+    let values = (0..<5000).map { "value\($0)" }
+
+    expectParse(ManyValues.self, ["-v"] + files) { command in
+      #expect(command.verbose)
+      #expect(command.files == files)
+      #expect(command.define == ["default"])
+    }
+    expectParse(
+      ManyValues.self, values.flatMap { ["--define", $0] }
+    ) { command in
+      #expect(command.define == values)
+      #expect(command.files == [])
+    }
+    expectParse(
+      ManyValues.self,
+      zip(files, values).flatMap { [$0, "--define=\($1)", "-ve"] }
+        + ["--", "--define", "-v"]
+    ) { command in
+      #expect(command.verbose)
+      #expect(command.extra)
+      #expect(command.define == values)
+      #expect(command.files == files + ["--define", "-v"])
+    }
+  }
+}

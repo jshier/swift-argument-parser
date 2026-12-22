@@ -14,6 +14,10 @@ final class Tree<Element> {
   weak var parent: Tree?
   var children: [Tree]
 
+  /// What a node that holds a command has read from it, since both of these
+  /// are often computed anew each time.
+  private var cachedCommand: CachedCommand?
+
   var isRoot: Bool { parent == nil }
   var isLeaf: Bool { children.isEmpty }
   var hasChildren: Bool { !isLeaf }
@@ -27,6 +31,17 @@ final class Tree<Element> {
   func addChild(_ tree: Tree) {
     children.append(tree)
     tree.parent = self
+  }
+}
+
+/// A class, so that a tree node that doesn't hold a command stays small.
+private final class CachedCommand {
+  let configuration: CommandConfiguration
+  let name: String
+
+  init(_ command: ParsableCommand.Type) {
+    self.configuration = command.configuration
+    self.name = command._commandName
   }
 }
 
@@ -84,24 +99,53 @@ extension Tree where Element == ParsableCommand.Type {
     children.first(where: { $0.element == element })
   }
 
+  private var command: CachedCommand {
+    if let cachedCommand { return cachedCommand }
+    let command = CachedCommand(element)
+    cachedCommand = command
+    return command
+  }
+
+  /// The configuration of this node's command.
+  var configuration: CommandConfiguration { command.configuration }
+
+  /// The name of this node's command.
+  var commandName: String { command.name }
+
+  /// The nodes of the subcommands that this node's command declares, without
+  /// the built-in `help`.
+  var subcommands: [Tree] {
+    guard children.last?.element == HelpCommand.self else { return children }
+    return children.dropLast()
+  }
+
+  /// Whether this node's command has the given name or alias.
+  func isNamed(_ name: String) -> Bool {
+    commandName == name || configuration.aliases.contains(name)
+  }
+
   func firstChild(withName name: String) -> Tree? {
-    children.first(where: {
-      $0.element._commandName == name
-        || $0.element.configuration.aliases.contains(name)
-    })
+    children.first(where: { $0.isNamed(name) })
+  }
+
+  /// Whether this node or one below it holds the given command.
+  func contains(_ command: ParsableCommand.Type) -> Bool {
+    element == command || children.contains(where: { $0.contains(command) })
   }
 
   convenience init(root command: ParsableCommand.Type) throws {
     self.init(command)
-    for subcommand in command.configuration.subcommands {
+    for subcommand in configuration.subcommands {
       if subcommand == command {
         throw InitializationError.recursiveSubcommand(subcommand)
       }
+      let child = try Tree(root: subcommand)
       // We don't allow an alias that has the same name as the command itself.
-      if subcommand.configuration.aliases.contains(subcommand._commandName) {
+      let aliases = child.configuration.aliases
+      if !aliases.isEmpty, aliases.contains(child.commandName) {
         throw InitializationError.aliasMatchingCommand(subcommand)
       }
-      try addChild(Tree(root: subcommand))
+      addChild(child)
     }
   }
 

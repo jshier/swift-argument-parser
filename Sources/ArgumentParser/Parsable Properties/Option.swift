@@ -313,7 +313,7 @@ extension Option where Value: ExpressibleByArgument {
     completion: CompletionKind? = nil
   ) {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           container: Bare<Value>.self,
           key: key,
@@ -329,7 +329,7 @@ extension Option where Value: ExpressibleByArgument {
           initial: wrappedValue,
           completion: completion)
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 
@@ -377,7 +377,7 @@ extension Option where Value: ExpressibleByArgument {
     completion: CompletionKind? = nil
   ) {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           container: Bare<Value>.self,
           key: key,
@@ -393,7 +393,7 @@ extension Option where Value: ExpressibleByArgument {
           initial: nil,
           completion: completion)
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 }
@@ -432,7 +432,7 @@ extension Option {
     transform: @Sendable @escaping (String) throws -> Value
   ) {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           container: Bare<Value>.self,
           key: key,
@@ -443,7 +443,7 @@ extension Option {
           initial: wrappedValue,
           completion: completion)
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 
@@ -477,7 +477,7 @@ extension Option {
     transform: @Sendable @escaping (String) throws -> Value
   ) {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           container: Bare<Value>.self,
           key: key,
@@ -488,7 +488,7 @@ extension Option {
           initial: nil,
           completion: completion)
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 }
@@ -522,7 +522,7 @@ extension Option {
     completion: CompletionKind? = nil
   ) where T: ExpressibleByArgument, Value == T? {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           container: Optional<T>.self,
           key: key,
@@ -538,7 +538,7 @@ extension Option {
           initial: nil,
           completion: completion)
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 
@@ -570,17 +570,17 @@ extension Option {
     completion: CompletionKind? = nil
   ) where T: ExpressibleByArgument, Value == T? {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           kind: .name(key: key, specification: name),
           help: .init(
-            allValueStrings: T.allValueStrings,
             options: [.isOptional],
             help: help,
-            defaultValue: String(describing: defaultAsFlag),
+            defaultValue: .describing(defaultAsFlag),
+            valueType: T.self,
             key: key,
             isComposite: false),
-          completion: completion ?? T.defaultCompletionKind,
+          completion: completion,
           parsingStrategy: parsingStrategy.base,
           update: .optionalUnary(
             nullaryHandler: { (origin, name, parsedValues) in
@@ -596,13 +596,9 @@ extension Option {
               parsedValues.set(parsedValue, forKey: key, inputOrigin: origin)
             }
           ),
-          initial: { origin, values in
-            values.set(
-              nil, forKey: key, inputOrigin: InputOrigin(element: .defaultValue)
-            )
-          })
+          initial: .value(nil, isPropertyDefault: true))
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 
@@ -621,7 +617,7 @@ extension Option {
     completion: CompletionKind? = nil
   ) where T: ExpressibleByArgument, Value == T? {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           container: Optional<T>.self,
           key: key,
@@ -637,7 +633,7 @@ extension Option {
           initial: _wrappedValue,
           completion: completion)
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 
@@ -664,7 +660,7 @@ extension Option {
     completion: CompletionKind? = nil
   ) where T: ExpressibleByArgument, Value == T? {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           container: Optional<T>.self,
           key: key,
@@ -680,7 +676,7 @@ extension Option {
           initial: nil,
           completion: completion)
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 
@@ -710,17 +706,17 @@ extension Option {
   ) where T: ExpressibleByArgument, Value == T? {
     // Implementation matching the first initializer - hybrid flag/option behavior
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           kind: .name(key: key, specification: name),
           help: .init(
-            allValueStrings: T.allValueStrings,
             options: [.isOptional],
             help: help,
-            defaultValue: String(describing: defaultAsFlag),
+            defaultValue: .describing(defaultAsFlag),
+            valueType: T.self,
             key: key,
             isComposite: false),
-          completion: completion ?? T.defaultCompletionKind,
+          completion: completion,
           parsingStrategy: parsingStrategy.base,
           update: .optionalUnary(
             nullaryHandler: { (origin, name, parsedValues) in
@@ -736,13 +732,9 @@ extension Option {
               parsedValues.set(parsedValue, forKey: key, inputOrigin: origin)
             }
           ),
-          initial: { origin, values in
-            values.set(
-              nil, forKey: key, inputOrigin: InputOrigin(element: .defaultValue)
-            )
-          })
+          initial: .value(nil, isPropertyDefault: true))
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 }
@@ -781,7 +773,7 @@ extension Option {
     transform: @Sendable @escaping (String) throws -> T
   ) where Value == T? {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           container: Optional<T>.self,
           key: key,
@@ -792,7 +784,7 @@ extension Option {
           initial: nil,
           completion: completion)
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 
@@ -830,17 +822,16 @@ extension Option {
   ) where Value == T? {
     // Implementation with hybrid flag/option behavior and transform
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           kind: .name(key: key, specification: name),
           help: .init(
-            allValueStrings: [],
             options: [.isOptional],
             help: help,
-            defaultValue: String(describing: defaultAsFlag),
+            defaultValue: .describing(defaultAsFlag),
             key: key,
             isComposite: false),
-          completion: completion ?? .default,
+          completion: completion,
           parsingStrategy: parsingStrategy.base,
           update: .optionalUnary(
             nullaryHandler: { (origin, name, parsedValues) in
@@ -858,13 +849,9 @@ extension Option {
               }
             }
           ),
-          initial: { origin, values in
-            values.set(
-              nil, forKey: key, inputOrigin: InputOrigin(element: .defaultValue)
-            )
-          })
+          initial: .value(nil, isPropertyDefault: true))
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 
@@ -885,7 +872,7 @@ extension Option {
     transform: @Sendable @escaping (String) throws -> T
   ) where Value == T? {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           container: Optional<T>.self,
           key: key,
@@ -896,7 +883,7 @@ extension Option {
           initial: _wrappedValue,
           completion: completion)
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 
@@ -929,7 +916,7 @@ extension Option {
     transform: @Sendable @escaping (String) throws -> T
   ) where Value == T? {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           container: Optional<T>.self,
           key: key,
@@ -940,7 +927,7 @@ extension Option {
           initial: nil,
           completion: completion)
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 
@@ -975,17 +962,16 @@ extension Option {
   ) where Value == T? {
     // Implementation with hybrid flag/option behavior and transform
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           kind: .name(key: key, specification: name),
           help: .init(
-            allValueStrings: [],
             options: [.isOptional],
             help: help,
-            defaultValue: String(describing: defaultAsFlag),
+            defaultValue: .describing(defaultAsFlag),
             key: key,
             isComposite: false),
-          completion: completion ?? .default,
+          completion: completion,
           parsingStrategy: parsingStrategy.base,
           update: .optionalUnary(
             nullaryHandler: { (origin, name, parsedValues) in
@@ -1003,13 +989,9 @@ extension Option {
               }
             }
           ),
-          initial: { origin, values in
-            values.set(
-              nil, forKey: key, inputOrigin: InputOrigin(element: .defaultValue)
-            )
-          })
+          initial: .value(nil, isPropertyDefault: true))
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 }
@@ -1051,7 +1033,7 @@ extension Option {
     completion: CompletionKind? = nil
   ) where T: ExpressibleByArgument, Value == [T] {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           container: Array<T>.self,
           key: key,
@@ -1067,7 +1049,7 @@ extension Option {
           initial: wrappedValue,
           completion: completion)
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 
@@ -1101,7 +1083,7 @@ extension Option {
     completion: CompletionKind? = nil
   ) where T: ExpressibleByArgument, Value == [T] {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           container: Array<T>.self,
           key: key,
@@ -1117,7 +1099,7 @@ extension Option {
           initial: nil,
           completion: completion)
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 }
@@ -1158,7 +1140,7 @@ extension Option {
     transform: @Sendable @escaping (String) throws -> T
   ) where Value == [T] {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           container: Array<T>.self,
           key: key,
@@ -1169,7 +1151,7 @@ extension Option {
           initial: wrappedValue,
           completion: completion)
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 
@@ -1202,7 +1184,7 @@ extension Option {
     transform: @Sendable @escaping (String) throws -> T
   ) where Value == [T] {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           container: Array<T>.self,
           key: key,
@@ -1213,7 +1195,7 @@ extension Option {
           initial: nil,
           completion: completion)
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 }

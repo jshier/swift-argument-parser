@@ -9,6 +9,16 @@
 //
 //===----------------------------------------------------------------------===//
 
+/// Returns the name of the given type, without its module's.
+///
+/// This is the same string as `String(describing:)`'s, which first checks
+/// whether the metatype conforms to several protocols. It never does, and the
+/// first time a process asks, the runtime searches every loaded image to find
+/// that out.
+func unqualifiedName(of type: Any.Type) -> String {
+  _typeName(type, qualified: false)
+}
+
 #if compiler(>=6.2)
 /// Designates a type as having a sendable metatype.
 @_marker public protocol _SendableMetatype: SendableMetatype {}

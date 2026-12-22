@@ -15,6 +15,10 @@ Add new items at the end of the relevant section under **Unreleased**.
 - Parsing a command now builds its arguments once instead of twice, initializing and reflecting the command half as often.
 - The check for `--generate-completion-script` now builds its parsers only when an argument starts with that flag, instead of on every parse.
 - ASCII property names now become option names by comparing bytes, without looking up Unicode properties for each character.
+- The time to parse many values for an array option or argument now grows with their number instead of its square.
+- Each parse now makes the arguments of a command or subcommand at most once, and only for the subcommands it needs.
+- Default value descriptions, lists of possible values, and completions are now computed when help or completions are shown, instead of on every parse.
+- Naming commands, reading configurations, and describing errors now do less work, most noticeably the first time a program parses its arguments.
 
 ---
 

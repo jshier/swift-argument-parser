@@ -12,13 +12,16 @@
 enum Parsed<Value> {
   /// The definition of how this value is to be parsed from command-line arguments.
   ///
-  /// Internally, this wraps an `ArgumentSet`, but that’s not `public` since it’s
-  /// an implementation detail.
+  /// Internally, this appends to an `ArgumentSet`, but that’s not `public` since
+  /// it’s an implementation detail.
   case value(Value)
-  case definition((InputKey) -> ArgumentSet)
+  case definition((InputKey, inout ArgumentSet) -> Void)
 
-  internal init(_ makeSet: @escaping (InputKey) -> ArgumentSet) {
-    self = .definition(makeSet)
+  /// Creates a definition from a closure that appends it to an argument set.
+  internal init(
+    _ appendDefinition: @escaping (InputKey, inout ArgumentSet) -> Void
+  ) {
+    self = .definition(appendDefinition)
   }
 }
 
@@ -62,13 +65,13 @@ extension ParsedWrapper {
     self.init(_parsedValue: .value(value))
   }
 
-  func argumentSet(for key: InputKey) -> ArgumentSet {
+  func appendArguments(for key: InputKey, to set: inout ArgumentSet) {
     switch _parsedValue {
     case .value:
       fatalError(
         "Trying to get the argument set from a resolved/parsed property.")
-    case .definition(let a):
-      return a(key)
+    case .definition(let appendDefinition):
+      appendDefinition(key, &set)
     }
   }
 }

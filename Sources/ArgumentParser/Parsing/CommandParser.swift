@@ -23,6 +23,9 @@ struct CommandParser {
   var currentNode: Tree<ParsableCommand.Type>
   var decodedArguments: [DecodedArguments] = []
 
+  /// The argument sets made while parsing.
+  private let argumentSets = ArgumentSetCache()
+
   var rootCommand: ParsableCommand.Type {
     commandTree.element
   }
@@ -34,7 +37,7 @@ struct CommandParser {
     let result =
       decodedArguments
       .compactMap { $0.commandType }
-      .filter { !commandTree.path(to: $0).isEmpty }
+      .filter { commandTree.contains($0) }
     if currentNode.element == result.last {
       return result
     } else {
@@ -85,9 +88,10 @@ extension CommandParser {
   fileprivate func consumeNextCommand(
     split: inout SplitArguments
   ) -> Tree<ParsableCommand.Type>? {
-    guard let (origin, element) = split.peekNext(),
+    guard !currentNode.isLeaf,
+      let element = split.elements.first,
       element.isValue,
-      let value = split.originalInput(at: origin),
+      let value = split.originalInput(at: .argumentIndex(element.index)),
       let subcommandNode = currentNode.firstChild(withName: value)
     else { return nil }
     _ = split.popNextValue()
@@ -107,6 +111,9 @@ extension CommandParser {
     _ split: SplitArguments,
     requireSoloArgument: Bool = false
   ) throws {
+    // Every built-in flag is an option, and usually none are left.
+    guard split.elements.contains(where: { $0.isOption }) else { return }
+
     if requireSoloArgument {
       // If we require exactly one input argument, then we require at least one
       // parsed argument. But we also allow more than one parsed argument
@@ -126,9 +133,10 @@ extension CommandParser {
     }
 
     // Look for help flags
+    let commandStack = self.commandStack
     guard
       !split.contains(
-        anyOf: self.commandStack.getHelpNames(visibility: .default)
+        anyOf: commandStack.getHelpNames(visibility: .default)
       )
     else {
       throw HelpRequested(visibility: .default)
@@ -137,7 +145,7 @@ extension CommandParser {
     // Look for help-hidden flags
     guard
       !split.contains(
-        anyOf: self.commandStack.getHelpNames(visibility: .hidden)
+        anyOf: commandStack.getHelpNames(visibility: .hidden)
       )
     else {
       throw HelpRequested(visibility: .hidden)
@@ -187,13 +195,10 @@ extension CommandParser {
       throw ParserError.unexpectedExtraValues(extra)
     }
 
-    guard
-      let lastCommand = decodedArguments.lazy.compactMap({ $0.command }).last
-    else {
-      throw ParserError.invalidState
+    for decoded in decodedArguments.reversed() {
+      if let command = decoded.command { return command }
     }
-
-    return lastCommand
+    throw ParserError.invalidState
   }
 
   /// Extracts the current command from `split`, throwing if decoding isn't
@@ -201,17 +206,11 @@ extension CommandParser {
   fileprivate mutating func parseCurrent(
     _ split: inout SplitArguments
   ) throws -> ParsableCommand {
-    // Build the command's argument set once: each build initializes and
-    // reflects the command.
-    let argumentSet = ArgumentSet(
-      currentNode.element, visibility: .private, parent: nil)
-
     // Parse the arguments, ignoring anything unexpected
-    var parser = LenientParser(
-      currentNode.element, argumentSet: argumentSet, split)
+    var parser = LenientParser(currentNode, argumentSets: argumentSets, split)
     let values = try parser.parse()
 
-    if argumentSet.includesAllUnrecognizedArgument {
+    if parser.argumentSet.includesAllUnrecognizedArgument {
       // If this command includes an all-unrecognized argument, any built-in
       // flags will have been parsed into that argument. Check for flags
       // before decoding.
@@ -238,11 +237,10 @@ extension CommandParser {
     split.removeAll(in: decoder.usedOrigins)
 
     // Save the decoded results to add to the next command.
-    let newDecodedValues = decoder.previouslyDecoded
-      .filter { prev in
-        !decodedArguments.contains(where: { $0.type == prev.type })
-      }
-    decodedArguments.append(contentsOf: newDecodedValues)
+    for decoded in decoder.previouslyDecoded
+    where !decodedArguments.contains(where: { $0.type == decoded.type }) {
+      decodedArguments.append(decoded)
+    }
     decodedArguments.append(
       DecodedArguments(type: currentNode.element, value: decodedResult)
     )
@@ -281,7 +279,7 @@ extension CommandParser {
 
       // No command was found, so fall back to the default subcommand.
       if let defaultSubcommand =
-        currentNode.element.configuration.defaultSubcommand
+        currentNode.configuration.defaultSubcommand
       {
         guard
           let subcommandNode =
@@ -330,8 +328,8 @@ extension CommandParser {
     #endif
 
     do {
-      if let (argument, arguments) =
-        try parseCustomCompletion(from: arguments)
+      if arguments.first == completionRequest,
+        let (argument, arguments) = try parseCustomCompletion(from: arguments)
       {
         guard
           let completions =
@@ -365,7 +363,8 @@ extension CommandParser {
     arguments: [String]
   ) async throws(CommandError) -> ParsableCommand {
     do {
-      if let (argument, arguments) = try parseCustomCompletion(from: arguments)
+      if arguments.first == completionRequest,
+        let (argument, arguments) = try parseCustomCompletion(from: arguments)
       {
         let completions: [String]
         if let syncCompletions =
@@ -438,6 +437,9 @@ extension CommandParser {
 
 // MARK: Completion Script Support
 
+/// The first argument of a completion script's request for completions.
+private let completionRequest = "---completion"
+
 struct GenerateCompletions: ParsableCommand {
   @Option() var generateCompletionScript: String
 }
@@ -451,7 +453,7 @@ extension CommandParser {
     _ split: inout SplitArguments
   ) throws(CommandError) {
     // Pseudo-commands don't support `--generate-completion-script` flag
-    guard rootCommand.configuration._superCommandName == nil else {
+    guard commandTree.configuration._superCommandName == nil else {
       return
     }
 
@@ -509,7 +511,7 @@ extension CommandParser {
     //
     // The triple-dash prefix makes '---completion' invalid syntax for regular
     // arguments, so it's safe to use for this internal purpose.
-    guard arguments.first == "---completion" else { return nil }
+    guard arguments.first == completionRequest else { return nil }
 
     var args = arguments.dropFirst()
     var current = commandTree

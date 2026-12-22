@@ -39,7 +39,7 @@ public protocol ParsableArguments: Decodable, _SendableMetatype {
 /// A type that provides the `ParsableCommand` interface to a `ParsableArguments` type.
 struct _WrappedParsableCommand<P: ParsableArguments>: ParsableCommand {
   static var _commandName: String {
-    let name = String(describing: P.self).convertedToSnakeCase()
+    let name = unqualifiedName(of: P.self).convertedToSnakeCase()
 
     // If the type is named something like "TransformOptions", we only want
     // to use "transform" as the command name.
@@ -289,19 +289,39 @@ func nilOrValue(_ value: Any) -> Any? {
 /// Existential protocol for property wrappers, so that they can provide
 /// the argument set that they define.
 protocol ArgumentSetProvider {
-  func argumentSet(for key: InputKey) -> ArgumentSet
+  func appendArguments(for key: InputKey, to set: inout ArgumentSet)
 
   var _visibility: ArgumentVisibility { get }
 }
 
 extension ArgumentSetProvider {
   var _visibility: ArgumentVisibility { .default }
+
+  func argumentSet(for key: InputKey) -> ArgumentSet {
+    var set = ArgumentSet()
+    appendArguments(for: key, to: &set)
+    return set
+  }
 }
 
 extension ArgumentSet {
   init(
     _ type: ParsableArguments.Type, visibility: ArgumentVisibility,
     parent: InputKey?
+  ) {
+    self.init()
+    append(definitionsOf: type, parent: parent)
+    if visibility != .private {
+      content.removeAll(where: {
+        !$0.help.visibility.isAtLeastAsVisible(as: visibility)
+      })
+    }
+  }
+
+  /// Appends the definitions of every property of the given type, including
+  /// the ones that aren't parsed.
+  mutating func append(
+    definitionsOf type: ParsableArguments.Type, parent: InputKey?
   ) {
     #if DEBUG
     do {
@@ -311,27 +331,21 @@ extension ArgumentSet {
     }
     #endif
 
-    let a: [ArgumentSet] = Mirror(reflecting: type.init())
-      .children
-      .compactMap { child -> ArgumentSet? in
-        guard let codingKey = child.label else { return nil }
-
-        if let parsed = child.value as? ArgumentSetProvider {
-          let key = InputKey(name: codingKey, parent: parent)
-          return parsed.argumentSet(for: key)
-        } else {
-          let arg = ArgumentDefinition(
-            unparsedKey: codingKey,
-            default: nilOrValue(child.value), parent: parent)
-
-          // Save a non-wrapped property as is
-          return ArgumentSet(arg)
-        }
+    // The properties share their parent's path.
+    let path = parent?.fullPath ?? []
+    let children = Mirror(reflecting: type.init()).children
+    for child in children {
+      guard let label = child.label else { continue }
+      let key = InputKey(name: label, path: path)
+      if let property = child.value as? ArgumentSetProvider {
+        property.appendArguments(for: key, to: &self)
+      } else {
+        // Save a non-wrapped property as is
+        append(
+          ArgumentDefinition(
+            unparsedKey: key, default: nilOrValue(child.value)))
       }
-    self.init(
-      a.joined().filter {
-        $0.help.visibility.isAtLeastAsVisible(as: visibility)
-      })
+    }
   }
 }
 

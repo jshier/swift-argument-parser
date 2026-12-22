@@ -97,6 +97,19 @@ extension Name {
     }
   }
 
+  /// Whether this name is what the user typed, given as a `nameToMatch`.
+  func matches(_ nameToMatch: Name) -> Bool {
+    switch (self, nameToMatch) {
+    case (.long(let l), .long(let r)),
+      (.longWithSingleDash(let l), .longWithSingleDash(let r)):
+      return l == r
+    case (.short(let l, _), .short(let r, _)):
+      return l == r
+    default:
+      return false
+    }
+  }
+
   /// The instance to match against user input -- this always has
   /// `allowingJoined` as `false`, since that's the way input is parsed.
   var nameToMatch: Name {

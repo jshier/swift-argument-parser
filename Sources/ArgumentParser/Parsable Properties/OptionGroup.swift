@@ -49,7 +49,7 @@ public struct OptionGroup<Value: ParsableArguments>: Decodable, ParsedWrapper {
 
   public init(from _decoder: Decoder) throws {
     if let d = _decoder as? SingleValueDecoder,
-      let value = try? d.previousValue(Value.self)
+      let value = d.previousValue(Value.self)
     {
       self.init(_parsedValue: .value(value))
     } else {
@@ -80,18 +80,15 @@ public struct OptionGroup<Value: ParsableArguments>: Decodable, ParsedWrapper {
     visibility: ArgumentVisibility = .default
   ) {
     self.init(
-      _parsedValue: .init { parentKey in
-        var args = ArgumentSet(
-          Value.self, visibility: .private, parent: parentKey)
-        if !title.isEmpty {
-          args.content.withEach {
-            $0.help.parentTitle = title
+      _parsedValue: .init { parentKey, set in
+        let start = set.content.endIndex
+        set.append(definitionsOf: Value.self, parent: parentKey)
+        for index in start..<set.content.endIndex {
+          if !title.isEmpty {
+            set.content[index].help.parentTitle = title
           }
+          set.content[index].reduceHelpVisibility(to: visibility)
         }
-        args.content = args.content.map { arg in
-          arg.reducingHelpVisibility(to: visibility)
-        }
-        return args
       })
     self._visibility = visibility
     self.title = title
