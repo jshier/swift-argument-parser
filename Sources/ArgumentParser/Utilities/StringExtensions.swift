@@ -20,6 +20,12 @@ extension StringProtocol where SubSequence == Substring {
       return ""
     }
 
+    return wrappedASCII(columns: columns, indent: wrappingIndent)
+      ?? wrappedCharacters(columns: columns, indent: wrappingIndent)
+  }
+
+  /// Wraps a string of any characters, for `wrapped(to:wrappingIndent:)`.
+  func wrappedCharacters(columns: Int, indent wrappingIndent: Int) -> String {
     var result: [Substring] = []
 
     var currentIndex = startIndex
@@ -52,6 +58,64 @@ extension StringProtocol where SubSequence == Substring {
         $0.isEmpty ? $0 : String(repeating: " ", count: wrappingIndent) + $0
       }
       .joined(separator: "\n")
+  }
+
+  /// Wraps a string of ASCII characters, or returns `nil` if this one has any
+  /// others.
+  ///
+  /// Every ASCII character is a byte, except for a carriage return with a line
+  /// feed, so this follows the same steps without finding where characters
+  /// end.
+  func wrappedASCII(columns: Int, indent: Int) -> String? {
+    let wrapped = utf8.withContiguousStorageIfAvailable { bytes -> [UInt8]? in
+      guard
+        bytes.allSatisfy({ $0 < 0x80 }), !bytes.contains(UInt8(ascii: "\r"))
+      else { return nil }
+
+      let newline = UInt8(ascii: "\n")
+      let space = UInt8(ascii: " ")
+      var result: [UInt8] = []
+      // Room for every line to be about two thirds full.
+      let fullLines = bytes.count / columns
+      result.reserveCapacity(
+        bytes.count + (fullLines + fullLines / 2 + 2) * (indent + 1))
+
+      var isFirstLine = true
+      func append(_ line: Range<Int>) {
+        if !isFirstLine { result.append(newline) }
+        isFirstLine = false
+        guard !line.isEmpty else { return }
+        result.append(contentsOf: repeatElement(space, count: indent))
+        result.append(contentsOf: bytes[line])
+      }
+
+      var start = 0
+      while true {
+        let end = start + Swift.min(columns, bytes.count - start)
+        let chunk = bytes[start..<end]
+        if let lastLineBreak = chunk.lastIndex(of: newline) {
+          var lineStart = start
+          for index in start...lastLineBreak where bytes[index] == newline {
+            append(lineStart..<index)
+            lineStart = index + 1
+          }
+          start = lastLineBreak + 1
+        } else if end == bytes.count {
+          append(start..<end)
+          return result
+        } else if let nextSpace = chunk.lastIndex(of: space)
+          ?? bytes[end...].firstIndex(of: space)
+        {
+          append(start..<nextSpace)
+          start = nextSpace + 1
+        } else {
+          append(start..<bytes.count)
+          return result
+        }
+      }
+    }
+    guard let bytes = wrapped ?? nil else { return nil }
+    return String(decoding: bytes, as: UTF8.self)
   }
 
   /// Returns this string prefixed using a camel-case style.

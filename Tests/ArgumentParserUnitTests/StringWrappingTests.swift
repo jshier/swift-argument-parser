@@ -211,4 +211,35 @@ let jsonSample = """
       "\na\n\nb\n".hangingIndentingEachLine(by: 10)
         == "\n          a\n\n          b\n")
   }
+
+  /// ASCII strings are wrapped by their bytes, which must give what wrapping
+  /// by characters does.
+  @Test(
+    arguments: [
+      "", "\n", "\n\n", " ", "a", "a\n", "\na", "a\n\nb", "  a  b  ",
+      "one two three", "abcdefghijklmnop", "abcdefghij klm",
+      "a abcdefghijklmnop b", "trailing \n spaces \n",
+      shortSample, longSample, jsonSample,
+    ])
+  func asciiMatchesCharacters(sample: String) throws {
+    for columns in [1, 2, 3, 5, 7, 10, 40, 80, 1000, .max] {
+      for indent in [0, 1, 26] {
+        let wrapped = try #require(
+          sample.wrappedASCII(columns: columns, indent: indent))
+        #expect(
+          wrapped == sample.wrappedCharacters(columns: columns, indent: indent))
+      }
+    }
+    let substring = "xx\(sample)yy".dropFirst(2).dropLast(2)
+    #expect(
+      substring.wrapped(to: 12, wrappingIndent: 2)
+        == sample.wrapped(to: 12, wrappingIndent: 2))
+  }
+
+  @Test(arguments: ["é", "a\r\nb", "a \u{301}b", "日本 語"])
+  func otherCharactersArentWrappedByBytes(sample: String) {
+    #expect(sample.wrappedASCII(columns: 10, indent: 0) == nil)
+    #expect(
+      sample.wrapped(to: 2) == sample.wrappedCharacters(columns: 2, indent: 0))
+  }
 }
