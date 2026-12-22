@@ -147,6 +147,73 @@ private struct ReflectedWithDirectGroup: ParsableCommand {
   @Flag var last = false
 }
 
+// Names that the macro reads, and ones that it can't.
+
+// swift-format-ignore: AlwaysUseLowerCamelCase, IdentifiersMustBeASCII
+private struct ReflectedNames: ParsableCommand {
+  static let configuration = CommandConfiguration(commandName: "names")
+  @Option var myURLSession = "a"
+  @Option var URLSession = "a"
+  @Option var aBC = "a"
+  @Option var x1Y = "a"
+  @Option var HTTP2Server = "a"
+  @Option var snake_case_Name = "a"
+  @Option var _leading = "a"
+  @Option var trailingX = "a"
+  @Option var größe = "a"
+  @Option var `repeat` = "a"
+  @Option(name: .short) var zebra = "a"
+  @Option(name: .shortAndLong) var jobs: String?
+  @Option(name: [.customShort("D"), .customLong("def")]) var define: [String] =
+    ["d"]
+  @Option(name: .customLong("std", withSingleDash: true)) var std: String?
+  @Option(name: .customShort("I", allowingJoined: true)) var include: String?
+  @Option(name: [.long, .customLong("other")]) var twoLong = "a"
+  @Option(name: "--literal -l") var literal = "a"
+  @Option(parsing: .upToNextOption) var upTo = ["u"]
+  @Option(parsing: .remaining) var rest = ["r"]
+  @Option(parsing: .scanningForValue) var scanning = "a"
+  @Option(defaultAsFlag: "auto") var color: String?
+  @Option var required: Int
+  @Flag(name: [.long, .customShort("q")]) var beQuiet = false
+  @Flag(name: .short) var verbose: Bool = false
+  @Flag(help: "On.") var on = false
+  @Argument var files: [String] = []
+}
+
+// swift-format-ignore: AlwaysUseLowerCamelCase, IdentifiersMustBeASCII
+@DirectParsing
+private struct DirectNames: ParsableCommand {
+  static let configuration = CommandConfiguration(commandName: "names")
+  @Option var myURLSession = "a"
+  @Option var URLSession = "a"
+  @Option var aBC = "a"
+  @Option var x1Y = "a"
+  @Option var HTTP2Server = "a"
+  @Option var snake_case_Name = "a"
+  @Option var _leading = "a"
+  @Option var trailingX = "a"
+  @Option var größe = "a"
+  @Option var `repeat` = "a"
+  @Option(name: .short) var zebra = "a"
+  @Option(name: .shortAndLong) var jobs: String?
+  @Option(name: [.customShort("D"), .customLong("def")]) var define: [String] =
+    ["d"]
+  @Option(name: .customLong("std", withSingleDash: true)) var std: String?
+  @Option(name: .customShort("I", allowingJoined: true)) var include: String?
+  @Option(name: [.long, .customLong("other")]) var twoLong = "a"
+  @Option(name: "--literal -l") var literal = "a"
+  @Option(parsing: .upToNextOption) var upTo = ["u"]
+  @Option(parsing: .remaining) var rest = ["r"]
+  @Option(parsing: .scanningForValue) var scanning = "a"
+  @Option(defaultAsFlag: "auto") var color: String?
+  @Option var required: Int
+  @Flag(name: [.long, .customShort("q")]) var beQuiet = false
+  @Flag(name: .short) var verbose: Bool = false
+  @Flag(help: "On.") var on = false
+  @Argument var files: [String] = []
+}
+
 @Suite struct DirectParsingTests {
   /// What parsing gives, or the message and exit code of what it throws, with
   /// the names of the direct types replaced by those of the reflected ones.
@@ -208,6 +275,50 @@ private struct ReflectedWithDirectGroup: ParsableCommand {
     #expect(
       outcome(DirectWithReflectedGroup.self, arguments)
         == outcome(ReflectedWithDirectGroup.self, arguments))
+  }
+
+  private static let nameLines: [[String]] = {
+    let options = [
+      "--my-url-session", "--url-session", "--a-bc", "--x1-y",
+      "--http2-server", "--snake_case_-name", "--_leading", "--trailing-x",
+      "--größe", "--repeat", "-z", "-j", "--jobs", "-D", "--def", "-std", "-I",
+      "--two-long", "--other", "--literal", "-l", "--up-to", "--rest",
+      "--scanning", "--color", "--required",
+    ]
+    var lines: [[String]] = [[], ["--required", "1"]]
+    for option in options {
+      lines.append(["--required", "1", option, "2"])
+      lines.append(["--required", "1", "\(option)=2", "file"])
+      lines.append([option, "2", option, "3", "--required", "4"])
+      lines.append(["--required", "1", option])
+      lines.append(["--required", "1", option, "--on", "--jobs", "5"])
+    }
+    for flag in ["--be-quiet", "-q", "-v", "--on", "-qv", "-qj", "-vDx"] {
+      lines.append(["--required", "1", flag, "x"])
+      lines.append(["--required", "1", flag, flag])
+      lines.append(["--required", "1", "\(flag)=true"])
+    }
+    // Enough options to look them up in a dictionary.
+    lines.append(
+      ["--required", "1", "-I", "i"]
+        + (0..<30).flatMap { ["--def", "\($0)", "-j", "\($0)"] } + ["-q"])
+    lines.append(["--required", "1", "--jobz", "2"])
+    lines.append(["--required", "x"])
+    return lines
+  }()
+
+  @Test(arguments: nameLines)
+  func parsesEveryNameAsReflectedDoes(arguments: [String]) {
+    #expect(
+      outcome(DirectNames.self, arguments)
+        == outcome(ReflectedNames.self, arguments))
+  }
+
+  @Test func namesInHelpAreTheSame() {
+    #expect(
+      DirectNames.helpMessage(columns: 80)
+        == ReflectedNames.helpMessage(columns: 80))
+    #expect(DirectNames.usageString() == ReflectedNames.usageString())
   }
 
   @Test func helpIsTheSame() {

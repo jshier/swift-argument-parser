@@ -35,20 +35,32 @@ The first parse in a process (`launch-cost`, millions of instructions):
 
 | Case | Before | After | With `@DirectParsing` |
 |---|---:|---:|---:|
-| Two options | 2.79 | 2.04 | 0.98 |
-| Thirty options | 5.56 | 3.60 | 1.67 |
-| A subcommand with option groups | 11.42 | 4.28 | 2.64 |
-| Help, thirty options | 8.40 | 4.61 | 2.96 |
-| An unknown option, thirty options | 11.99 | 5.68 | 3.57 |
+| Two options | 2.79 | 2.04 | 0.84 |
+| Thirty options | 5.56 | 3.57 | 1.32 |
+| A subcommand with option groups | 11.42 | 4.28 | 2.58 |
+| Help, thirty options | 8.40 | 4.58 | 2.94 |
+| An unknown option, thirty options | 11.99 | 5.69 | 3.39 |
+| A zsh completion script | | 7.34 | 6.00 |
 
-Repeated parses (package-benchmark, median):
+Repeated parses (package-benchmark, median instructions and mallocs):
 
 | Case | Before | After | With `@DirectParsing` |
 |---|---:|---:|---:|
-| Two options | 396 K, 128 mallocs | 169 K, 40 | 105 K, 28 |
-| Thirty options | 2.92 M, 784 | 1.53 M, 235 | 0.80 M, 189 |
-| A subcommand with option groups | 8.46 M, 2,649 | 1.33 M, 289 | 0.84 M, 216 |
-| Help, thirty options | 6.51 M, 1,745 | 2.43 M, 759 | |
-| An unknown option, thirty options | 10.0 M, 2,821 | 3.49 M, 537 | |
+| Two options | 396 K, 128 | 169 K, 39 | 103 K, 26 |
+| Thirty options | 2.92 M, 784 | 1.54 M, 230 | 0.54 M, 100 |
+| A subcommand with option groups | 8.46 M, 2,649 | 1.33 M, 287 | 0.81 M, 195 |
+| Help, thirty options | 6.51 M, 1,745 | 2.42 M, 754 | |
+| An unknown option, thirty options | 10.0 M, 2,821 | 3.48 M, 528 | |
+| A zsh completion script | 23.0 M, 3,842 | 5.18 M, 1,450 | |
 | 10,000 files | 2.39 s | 4.5 ms | |
 | 10,000 `--define` options | 4.66 s | 6.3 ms | |
+
+What the first parse taught:
+
+- Adding a field to `ArgumentSet` can cost more than what it saves. An optional
+  existential there cost 0.12–0.19 M instructions, because copying the set then
+  needs that type, which the runtime has to make. A class reference doesn't.
+- A cast to a protocol searches every loaded image the first time. Pass the
+  value on with the type it had instead.
+- Making definitions wait until they're needed has a fixed cost the first time,
+  about 0.04 M, so types with fewer than eight properties don't.

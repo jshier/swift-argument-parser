@@ -27,6 +27,7 @@ add_library(ArgumentParser
   Parsing/ArgumentDecoder.swift
   Parsing/ArgumentDefinition.swift
   Parsing/ArgumentSet.swift
+  Parsing/ArgumentSetContext.swift
   Parsing/CommandParser.swift
   Parsing/InputKey.swift
   Parsing/InputOrigin.swift

@@ -60,6 +60,10 @@ let benchmarks: @Sendable () -> Void = {
     "Direct-parse-tree-passthrough", Direct.Tree.self,
     { Tree.passthroughArguments })
 
+  parse(
+    "Direct-parse-options-1000", Direct.Files.self,
+    { Files.optionArguments(1000) })
+
   // The same work an input, whatever the count: these show what grows faster.
   for count in [100, 1000, 10_000] {
     var configuration = Benchmark.defaultConfiguration

@@ -31,13 +31,13 @@ extension BidirectionalCollection where Element == ParsableCommand.Type {
   /// Returns the ArgumentSet for the last command in this stack, including
   /// help and version flags, when appropriate.
   fileprivate func allArguments(
-    _ sharedDefinitions: SharedDefinitions
+    _ context: ArgumentSetContext
   ) -> ArgumentSet {
     guard
       var arguments = self.last.map({
         ArgumentSet(
           $0, visibility: .private, parent: nil,
-          sharedDefinitions: sharedDefinitions)
+          context: context)
       })
     else { return ArgumentSet() }
     self.versionArgumentDefinition().map { arguments.append($0) }
@@ -48,24 +48,25 @@ extension BidirectionalCollection where Element == ParsableCommand.Type {
 
 extension ToolInfoV0 {
   init(commandStack: [ParsableCommand.Type]) {
-    let sharedDefinitions = SharedDefinitions()
+    let context = ArgumentSetContext()
+    context.sharesDefinitions = true
     self.init(
       command: CommandInfoV0(
-        commandStack: commandStack, sharedDefinitions: sharedDefinitions))
+        commandStack: commandStack, context: context))
     // FIXME: This is a hack to inject the help command into the tool info
     // instead we should try to lift this into the parseable command tree
     self.command.subcommands =
       (self.command.subcommands ?? []) + [
         CommandInfoV0(
           commandStack: commandStack + [HelpCommand.self],
-          sharedDefinitions: sharedDefinitions)
+          context: context)
       ]
   }
 }
 
 extension CommandInfoV0 {
   fileprivate init(
-    commandStack: [ParsableCommand.Type], sharedDefinitions: SharedDefinitions
+    commandStack: [ParsableCommand.Type], context: ArgumentSetContext
   ) {
     guard let command = commandStack.last else {
       preconditionFailure("commandStack must not be empty")
@@ -85,11 +86,11 @@ extension CommandInfoV0 {
         var commandStack = commandStack
         commandStack.append(subcommand)
         return CommandInfoV0(
-          commandStack: commandStack, sharedDefinitions: sharedDefinitions)
+          commandStack: commandStack, context: context)
       }
     let arguments =
       commandStack
-      .allArguments(sharedDefinitions)
+      .allArguments(context)
       .compactMap(ArgumentInfoV0.init)
 
     self = CommandInfoV0(

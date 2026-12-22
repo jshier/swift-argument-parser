@@ -54,9 +54,9 @@ struct DirectParsingMacroTests {
         public mutating func _describeProperties(
           to describer: inout ArgumentParser._PropertyDescriber
         ) {
-          describer.reserveCapacity(5)
-          describer.describe("name", &_name)
-          describer.describe("verbose", &_verbose)
+          describer.expectProperties(5)
+          describer.describe("name", &_name, long: "name", short: "n")
+          describer.describe("verbose", &_verbose, long: "verbose", short: nil)
           describer.describe("files", &_files)
           describer.describe("shared", &_shared)
           describer.describe("parent", &_parent)
@@ -104,8 +104,8 @@ struct DirectParsingMacroTests {
         public mutating func _describeProperties(
           to describer: inout ArgumentParser._PropertyDescriber
         ) {
-          describer.reserveCapacity(1)
-          describer.describe("count", &_count)
+          describer.expectProperties(1)
+          describer.describe("count", &_count, long: "count", short: nil)
         }
 
         public mutating func _decodeProperties(
@@ -115,6 +115,106 @@ struct DirectParsingMacroTests {
         }
       }
       """
+    }
+  }
+
+  @Test func names() {
+    assertMacro {
+      """
+      @DirectParsing
+      struct Command: ParsableCommand {
+        @Option(name: .long) var myURLSession: String
+        @Option(name: .short) var output: String
+        @Option(name: .shortAndLong) var jobs = 1
+        @Option(name: [.customShort("D"), .customLong("def ine")]) var define: [String] = []
+        @Flag(name: [.long, .customShort("q")], help: "Quiet.") var beQuiet: Bool = false
+        @ArgumentParser.Option var plain: Int
+        @Option(name: .customLong("std", withSingleDash: true)) var std: Int
+        @Option(name: .customShort("I", allowingJoined: true)) var include: Int
+        @Option(name: [.long, .customLong("other")]) var twoLong: Int
+        @Option(name: "--literal -l") var literal: Int
+        @Option(name: names) var computed: Int
+        @Option(name: .customLong("\\(prefix)-x")) var interpolated: Int
+        @Option var größe: Int
+        @Flag(inversion: .prefixedNo) var inverted = true
+        @Flag var level = Level.low
+        @Flag var required: Bool
+        @Setting(name: .long) var aliased: Int
+      }
+      """
+    } expansion: {
+      #"""
+      struct Command: ParsableCommand {
+        @Option(name: .long) var myURLSession: String
+        @Option(name: .short) var output: String
+        @Option(name: .shortAndLong) var jobs = 1
+        @Option(name: [.customShort("D"), .customLong("def ine")]) var define: [String] = []
+        @Flag(name: [.long, .customShort("q")], help: "Quiet.") var beQuiet: Bool = false
+        @ArgumentParser.Option var plain: Int
+        @Option(name: .customLong("std", withSingleDash: true)) var std: Int
+        @Option(name: .customShort("I", allowingJoined: true)) var include: Int
+        @Option(name: [.long, .customLong("other")]) var twoLong: Int
+        @Option(name: "--literal -l") var literal: Int
+        @Option(name: names) var computed: Int
+        @Option(name: .customLong("\(prefix)-x")) var interpolated: Int
+        @Option var größe: Int
+        @Flag(inversion: .prefixedNo) var inverted = true
+        @Flag var level = Level.low
+        @Flag var required: Bool
+        @Setting(name: .long) var aliased: Int
+      }
+
+      extension Command {
+        public static var _handsOverProperties: Bool {
+          true
+        }
+
+        public mutating func _describeProperties(
+          to describer: inout ArgumentParser._PropertyDescriber
+        ) {
+          describer.expectProperties(17)
+          describer.describe("myURLSession", &_myURLSession, long: "my-url-session", short: nil)
+          describer.describe("output", &_output, long: nil, short: "o")
+          describer.describe("jobs", &_jobs, long: "jobs", short: "j")
+          describer.describe("define", &_define, long: "def ine", short: "D")
+          describer.describe("beQuiet", &_beQuiet, long: "be-quiet", short: "q")
+          describer.describe("plain", &_plain, long: "plain", short: nil)
+          describer.describe("std", &_std)
+          describer.describe("include", &_include)
+          describer.describe("twoLong", &_twoLong)
+          describer.describe("literal", &_literal)
+          describer.describe("computed", &_computed)
+          describer.describe("interpolated", &_interpolated)
+          describer.describe("größe", &_größe)
+          describer.describe("inverted", &_inverted)
+          describer.describe("level", &_level)
+          describer.describe("required", &_required)
+          describer.describe("aliased", &_aliased)
+        }
+
+        public mutating func _decodeProperties(
+          from decoder: ArgumentParser._PropertyDecoder
+        ) throws {
+          try decoder.decode("myURLSession", into: &_myURLSession)
+          try decoder.decode("output", into: &_output)
+          try decoder.decode("jobs", into: &_jobs)
+          try decoder.decode("define", into: &_define)
+          try decoder.decode("beQuiet", into: &_beQuiet)
+          try decoder.decode("plain", into: &_plain)
+          try decoder.decode("std", into: &_std)
+          try decoder.decode("include", into: &_include)
+          try decoder.decode("twoLong", into: &_twoLong)
+          try decoder.decode("literal", into: &_literal)
+          try decoder.decode("computed", into: &_computed)
+          try decoder.decode("interpolated", into: &_interpolated)
+          try decoder.decode("größe", into: &_größe)
+          try decoder.decode("inverted", into: &_inverted)
+          try decoder.decode("level", into: &_level)
+          try decoder.decode("required", into: &_required)
+          try decoder.decode("aliased", into: &_aliased)
+        }
+      }
+      """#
     }
   }
 
@@ -177,9 +277,9 @@ struct DirectParsingMacroTests {
         public mutating func _describeProperties(
           to describer: inout ArgumentParser._PropertyDescriber
         ) {
-          describer.reserveCapacity(3)
-          describer.describe("default", &_default)
-          describer.describe("dry run", &`_dry run`)
+          describer.expectProperties(3)
+          describer.describe("default", &_default, long: "default", short: nil)
+          describer.describe("dry run", &`_dry run`, long: "dry run", short: nil)
           describer.describe("größe", &_größe)
         }
 
@@ -239,16 +339,16 @@ struct DirectParsingMacroTests {
         public mutating func _describeProperties(
           to describer: inout ArgumentParser._PropertyDescriber
         ) {
-          describer.reserveCapacity(3)
-          describer.describe("first", &_first)
+          describer.expectProperties(3)
+          describer.describe("first", &_first, long: "first", short: nil)
           #if os(macOS)
-          describer.describe("second", &_second)
+          describer.describe("second", &_second, long: "second", short: nil)
           #elseif DEBUG && os(Linux)
-          describer.describe("third", &_third)
+          describer.describe("third", &_third, long: "third", short: nil)
           #else
 
           #endif
-          describer.describe("last", &_last)
+          describer.describe("last", &_last, long: "last", short: nil)
         }
 
         public mutating func _decodeProperties(
@@ -345,7 +445,7 @@ struct DirectParsingMacroTests {
         public mutating func _describeProperties(
           to describer: inout ArgumentParser._PropertyDescriber
         ) {
-          describer.reserveCapacity(1)
+          describer.expectProperties(1)
           describer.describe("name", &_name)
         }
 

@@ -51,6 +51,9 @@ final class ArgumentDecoder: Decoder {
   private var values: ParsedValues
   var usedOrigins: InputOrigin
   var nextCommandIndex = 0
+
+  /// Reads the initial values of properties without a parsed one.
+  private(set) lazy var initialValues = ArgumentSetContext()
   var previouslyDecoded: [DecodedArguments] = []
 
   var codingPath: [CodingKey] = []

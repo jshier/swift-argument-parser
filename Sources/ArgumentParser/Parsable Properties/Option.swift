@@ -314,6 +314,7 @@ extension Option where Value: ExpressibleByArgument {
   ) {
     self.init(
       _parsedValue: .init { key, set in
+        if set.takesInitialValue(wrappedValue) { return }
         let arg = ArgumentDefinition(
           container: Bare<Value>.self,
           key: key,
@@ -378,6 +379,7 @@ extension Option where Value: ExpressibleByArgument {
   ) {
     self.init(
       _parsedValue: .init { key, set in
+        if set.takesInitialValue(nil) { return }
         let arg = ArgumentDefinition(
           container: Bare<Value>.self,
           key: key,
@@ -433,6 +435,7 @@ extension Option {
   ) {
     self.init(
       _parsedValue: .init { key, set in
+        if set.takesInitialValue(wrappedValue) { return }
         let arg = ArgumentDefinition(
           container: Bare<Value>.self,
           key: key,
@@ -478,6 +481,7 @@ extension Option {
   ) {
     self.init(
       _parsedValue: .init { key, set in
+        if set.takesInitialValue(nil) { return }
         let arg = ArgumentDefinition(
           container: Bare<Value>.self,
           key: key,
@@ -523,6 +527,7 @@ extension Option {
   ) where T: ExpressibleByArgument, Value == T? {
     self.init(
       _parsedValue: .init { key, set in
+        if set.takesInitialValue(nil) { return }
         let arg = ArgumentDefinition(
           container: Optional<T>.self,
           key: key,
@@ -571,6 +576,7 @@ extension Option {
   ) where T: ExpressibleByArgument, Value == T? {
     self.init(
       _parsedValue: .init { key, set in
+        if set.takesInitialValue(nil) { return }
         let arg = ArgumentDefinition(
           kind: .name(key: key, specification: name),
           help: .init(
@@ -618,6 +624,7 @@ extension Option {
   ) where T: ExpressibleByArgument, Value == T? {
     self.init(
       _parsedValue: .init { key, set in
+        if set.takesInitialValue(_wrappedValue) { return }
         let arg = ArgumentDefinition(
           container: Optional<T>.self,
           key: key,
@@ -661,6 +668,7 @@ extension Option {
   ) where T: ExpressibleByArgument, Value == T? {
     self.init(
       _parsedValue: .init { key, set in
+        if set.takesInitialValue(nil) { return }
         let arg = ArgumentDefinition(
           container: Optional<T>.self,
           key: key,
@@ -707,6 +715,7 @@ extension Option {
     // Implementation matching the first initializer - hybrid flag/option behavior
     self.init(
       _parsedValue: .init { key, set in
+        if set.takesInitialValue(nil) { return }
         let arg = ArgumentDefinition(
           kind: .name(key: key, specification: name),
           help: .init(
@@ -774,6 +783,7 @@ extension Option {
   ) where Value == T? {
     self.init(
       _parsedValue: .init { key, set in
+        if set.takesInitialValue(nil) { return }
         let arg = ArgumentDefinition(
           container: Optional<T>.self,
           key: key,
@@ -823,6 +833,7 @@ extension Option {
     // Implementation with hybrid flag/option behavior and transform
     self.init(
       _parsedValue: .init { key, set in
+        if set.takesInitialValue(nil) { return }
         let arg = ArgumentDefinition(
           kind: .name(key: key, specification: name),
           help: .init(
@@ -873,6 +884,7 @@ extension Option {
   ) where Value == T? {
     self.init(
       _parsedValue: .init { key, set in
+        if set.takesInitialValue(_wrappedValue) { return }
         let arg = ArgumentDefinition(
           container: Optional<T>.self,
           key: key,
@@ -917,6 +929,7 @@ extension Option {
   ) where Value == T? {
     self.init(
       _parsedValue: .init { key, set in
+        if set.takesInitialValue(nil) { return }
         let arg = ArgumentDefinition(
           container: Optional<T>.self,
           key: key,
@@ -963,6 +976,7 @@ extension Option {
     // Implementation with hybrid flag/option behavior and transform
     self.init(
       _parsedValue: .init { key, set in
+        if set.takesInitialValue(nil) { return }
         let arg = ArgumentDefinition(
           kind: .name(key: key, specification: name),
           help: .init(
@@ -1034,6 +1048,7 @@ extension Option {
   ) where T: ExpressibleByArgument, Value == [T] {
     self.init(
       _parsedValue: .init { key, set in
+        if set.takesInitialValue(wrappedValue) { return }
         let arg = ArgumentDefinition(
           container: Array<T>.self,
           key: key,
@@ -1084,6 +1099,7 @@ extension Option {
   ) where T: ExpressibleByArgument, Value == [T] {
     self.init(
       _parsedValue: .init { key, set in
+        if set.takesInitialValue(nil) { return }
         let arg = ArgumentDefinition(
           container: Array<T>.self,
           key: key,
@@ -1141,6 +1157,7 @@ extension Option {
   ) where Value == [T] {
     self.init(
       _parsedValue: .init { key, set in
+        if set.takesInitialValue(wrappedValue) { return }
         let arg = ArgumentDefinition(
           container: Array<T>.self,
           key: key,
@@ -1185,6 +1202,7 @@ extension Option {
   ) where Value == [T] {
     self.init(
       _parsedValue: .init { key, set in
+        if set.takesInitialValue(nil) { return }
         let arg = ArgumentDefinition(
           container: Array<T>.self,
           key: key,

@@ -21,13 +21,8 @@
 struct ArgumentSet {
   var content: [ArgumentDefinition] = []
 
-  /// Where to look for the definitions of a type that were made before, while
-  /// making the sets of many commands.
-  var sharedDefinitions: SharedDefinitions?
-
-  /// The instance that handed over the definitions last added, which can be
-  /// given the parsed values instead of a new one.
-  var describedInstance: DescribedInstance?
+  /// What making the definitions needs besides them, if anything.
+  var context: ArgumentSetContext?
 
   init<S: Sequence>(_ arguments: S) where S.Element == ArgumentDefinition {
     self.content = Array(arguments)
@@ -237,41 +232,6 @@ extension ArgumentSet {
   }
 }
 
-/// An instance of a type that hands over its properties.
-///
-/// A class, because a set that held the instance itself would need the type of
-/// an optional existential, which is slow to make the first time.
-final class DescribedInstance {
-  let value: ParsableArguments
-
-  init(_ value: ParsableArguments) { self.value = value }
-}
-
-/// The definitions of the option groups in a tree of commands.
-///
-/// Describing a whole tree needs every command's set, and its commands usually
-/// have the same option groups, so each group is made once.
-final class SharedDefinitions {
-  private var entries:
-    [(
-      type: ParsableArguments.Type, path: [String],
-      definitions: [ArgumentDefinition]
-    )] = []
-
-  func definitions(
-    of type: ParsableArguments.Type, path: [String]
-  ) -> [ArgumentDefinition]? {
-    entries.first(where: { $0.type == type && $0.path == path })?.definitions
-  }
-
-  func save(
-    _ definitions: [ArgumentDefinition], of type: ParsableArguments.Type,
-    path: [String]
-  ) {
-    entries.append((type, path, definitions))
-  }
-}
-
 /// The argument sets of the commands that one parse has looked at.
 ///
 /// Making a command's argument set initializes and reflects the command, which
@@ -284,7 +244,12 @@ final class ArgumentSetCache {
     if let entry = sets.first(where: { $0.command == command }) {
       return entry.set
     }
-    let set = ArgumentSet(command, visibility: .private, parent: nil)
+    var set = ArgumentSet()
+    if command._handsOverProperties {
+      set.context = ArgumentSetContext()
+      set.context?.defersDefinitions = true
+    }
+    set.append(definitionsOf: command, parent: nil)
     sets.append((command, set))
     return set
   }
@@ -302,6 +267,11 @@ struct LenientParser {
   let argumentSets: ArgumentSetCache
   let argumentSet: ArgumentSet
   var inputArguments: SplitArguments
+
+  /// The deferred definitions that have been made, and the positions of the
+  /// arguments they define.
+  private var made: [ArgumentDefinition] = []
+  private var madePositions: [Int] = []
 
   /// The number of names looked up so far.
   private var lookupCount = 0
@@ -326,22 +296,60 @@ struct LenientParser {
     } ?? false
   }
 
-  /// Returns the position in `argumentSet` of the argument that the given
-  /// input names.
+  /// Returns the position of the argument that the given input names.
+  ///
+  /// The deferred arguments of `argumentSet` come after its others.
   mutating func position(matching parsed: ParsedArgument) -> Int? {
     if let positionsByName { return positionsByName[parsed.name.nameToMatch] }
     lookupCount += 1
-    if lookupCount > 16, argumentSet.count > 8 {
+    let deferred = argumentSet.context?.deferred ?? []
+    if lookupCount > 16, argumentSet.count + deferred.count > 8 {
       var positions: [Name: Int] = [:]
-      positions.reserveCapacity(argumentSet.count)
+      positions.reserveCapacity(argumentSet.count + deferred.count)
       for (position, argument) in argumentSet.enumerated() {
         for name in argument.names where positions[name.nameToMatch] == nil {
           positions[name.nameToMatch] = position
         }
       }
+      for (index, argument) in deferred.enumerated() {
+        for name in argument.names {
+          // The first argument with a name has it.
+          if let position = positions[name],
+            position >= argumentSet.count || position < argument.position
+          {
+            continue
+          }
+          positions[name] = argumentSet.count + index
+        }
+      }
       positionsByName = positions
     }
-    return argumentSet.position(ofName: parsed.name)
+
+    let position = argumentSet.position(ofName: parsed.name)
+    if let index = deferred.firstIndex(where: { $0.matches(parsed.name) }),
+      deferred[index].position <= position ?? .max
+    {
+      return argumentSet.count + index
+    }
+    return position
+  }
+
+  /// Returns the argument at the given position, making its definition and
+  /// setting its initial value if that was deferred.
+  private mutating func argument(
+    at position: Int, _ result: inout ParsedValues
+  ) -> ArgumentDefinition {
+    guard position >= argumentSet.count, let context = argumentSet.context
+    else { return argumentSet.content[position] }
+    if let index = madePositions.firstIndex(of: position) {
+      return made[index]
+    }
+    let definition = context.deferred[position - argumentSet.count]
+      .makeDefinition()
+    definition.setInitialValue(origin: InputOrigin(), into: &result)
+    made.append(definition)
+    madePositions.append(position)
+    return definition
   }
 
   /// Whether any of the remaining input names one of this parser's arguments.
@@ -800,7 +808,7 @@ struct LenientParser {
           // by a child command.
           continue
         }
-        let argument = argumentSet.content[position]
+        let argument = argument(at: position, &result)
 
         switch argument.update {
         case .nullary(let update):

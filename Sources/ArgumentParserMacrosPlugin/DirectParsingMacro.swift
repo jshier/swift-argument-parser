@@ -39,9 +39,9 @@ public enum DirectParsingMacro: ExtensionMacro {
       return []
     }
 
-    let reserves = "describer.reserveCapacity(\(collector.properties.count))"
+    let expects = "describer.expectProperties(\(collector.properties.count))"
     let describes = collector.properties.statements { property in
-      "describer.describe(\(property.nameLiteral), &\(property.storage))"
+      "describer.describe(\(property.nameLiteral), &\(property.storage)\(property.names.map { ", \($0.arguments)" } ?? ""))"
     }
     let decodes = collector.properties.statements { property in
       "try decoder.decode(\(property.nameLiteral), into: &\(property.storage))"
@@ -57,7 +57,7 @@ public enum DirectParsingMacro: ExtensionMacro {
           public mutating func _describeProperties(
             to describer: inout ArgumentParser._PropertyDescriber
           ) {
-            \(raw: collector.properties.isEmpty ? "" : "\(reserves)\n\(describes)")
+            \(raw: collector.properties.isEmpty ? "" : "\(expects)\n\(describes)")
           }
 
           public mutating func _decodeProperties(
@@ -77,6 +77,9 @@ public enum DirectParsingMacro: ExtensionMacro {
 /// The compiler tells them apart, by which overload each is passed to.
 struct WrappedProperty {
   var name: String
+
+  /// The names of the option or flag, if they can be read from its attribute.
+  var names: StaticNames?
 
   /// The name as a string literal.
   ///
@@ -207,13 +210,14 @@ struct PropertyCollector {
         .as(IdentifierPatternSyntax.self),
       let name = pattern.identifier.identifier?.name
     else { return nil }
-    return WrappedProperty(name: name)
+    return WrappedProperty(
+      name: name, names: StaticNames(of: variable, named: name))
   }
 }
 
 extension AttributeSyntax {
   /// The attribute's name without its module's or its generic arguments.
-  fileprivate var unqualifiedName: String? {
+  var unqualifiedName: String? {
     if let member = attributeName.as(MemberTypeSyntax.self) {
       return member.name.text
     }

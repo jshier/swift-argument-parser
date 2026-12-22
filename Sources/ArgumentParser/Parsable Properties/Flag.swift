@@ -282,6 +282,7 @@ extension Flag where Value == Bool {
   ) {
     self.init(
       _parsedValue: .init { key, set in
+        if set.takesInitialValue(initial) { return }
         set.appendFlag(key: key, name: name, default: initial, help: help)
       })
   }

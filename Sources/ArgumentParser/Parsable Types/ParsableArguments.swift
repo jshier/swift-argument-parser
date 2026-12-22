@@ -322,10 +322,10 @@ extension ArgumentSetProvider {
 extension ArgumentSet {
   init(
     _ type: ParsableArguments.Type, visibility: ArgumentVisibility,
-    parent: InputKey?, sharedDefinitions: SharedDefinitions? = nil
+    parent: InputKey?, context: ArgumentSetContext? = nil
   ) {
     self.init()
-    self.sharedDefinitions = sharedDefinitions
+    self.context = context
     append(definitionsOf: type, parent: parent)
     if visibility != .private {
       content.removeAll(where: {
@@ -340,18 +340,18 @@ extension ArgumentSet {
     definitionsOf type: ParsableArguments.Type, parent: InputKey?
   ) {
     // Only an option group can be in several commands.
-    guard let sharedDefinitions, let parent else {
+    guard let context, context.sharesDefinitions, let parent else {
       makeDefinitions(of: type, parent: parent)
       return
     }
     let path = parent.fullPath
-    if let definitions = sharedDefinitions.definitions(of: type, path: path) {
+    if let definitions = context.definitions(of: type, path: path) {
       append(contentsOf: definitions)
       return
     }
     let start = content.endIndex
     makeDefinitions(of: type, parent: parent)
-    sharedDefinitions.save(Array(content[start...]), of: type, path: path)
+    context.save(Array(content[start...]), of: type, path: path)
   }
 
   private mutating func makeDefinitions(
@@ -365,7 +365,7 @@ extension ArgumentSet {
     }
     #endif
 
-    describedInstance = nil
+    context?.describedInstance = nil
 
     // The properties share their parent's path.
     let path = parent?.fullPath ?? []
@@ -377,9 +377,15 @@ extension ArgumentSet {
       var instance = type.init()
       instance._describeProperties(to: &describer)
       self = describer.arguments
-      describedInstance = DescribedInstance(instance)
+      context?.describedInstance = instance
       return
     }
+
+    // A reflected type is decoded as `Decodable` does it, which needs an
+    // element for each property, those of its option groups included.
+    let defersDefinitions = context?.defersDefinitions ?? false
+    context?.defersDefinitions = false
+    defer { context?.defersDefinitions = defersDefinitions }
 
     let children = Mirror(reflecting: type.init()).children
     if content.isEmpty { content.reserveCapacity(children.count) }
