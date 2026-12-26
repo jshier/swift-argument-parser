@@ -13,6 +13,7 @@ Add new items at the end of the relevant section under **Unreleased**.
 ### Changes
 
 - ASCII property names now become option names by comparing bytes, without looking up Unicode properties for each character.
+- Parsing a command now builds its arguments once instead of twice, initializing and reflecting the command half as often.
 
 ---
 
