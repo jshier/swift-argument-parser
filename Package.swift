@@ -142,3 +142,8 @@ package.targets.append(contentsOf: [
     path: "Tools/changelog-authors"),
 ])
 #endif
+
+// The `Foundation` trait in `Package@swift-6.1.swift`, always enabled.
+for target in package.targets where target.type != .plugin {
+  target.swiftSettings = [.define("Foundation")]
+}

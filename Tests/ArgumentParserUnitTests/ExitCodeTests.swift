@@ -108,10 +108,14 @@ extension ExitCodeTests {
         == "\(prefix)UserInfo={NSLocalizedDescription=\(NSErrorCommand.message)}"
     )
     #endif
-    #else
+    #elseif Foundation
     #expect(
       NSErrorCommand.message(for: NSErrorCommand.fileNotFoundNSError)
         == NSErrorCommand.message)
+    #else
+    #expect(
+      NSErrorCommand.message(for: NSErrorCommand.fileNotFoundNSError)
+        == String(describing: NSErrorCommand.fileNotFoundNSError))
     #endif
   }
 }

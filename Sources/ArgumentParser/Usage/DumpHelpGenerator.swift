@@ -23,7 +23,7 @@ internal struct DumpHelpGenerator {
   }
 
   func rendered() -> String {
-    JSONEncoder.encode(self.toolInfo)
+    JSONValue(self.toolInfo).rendered()
   }
 }
 
@@ -206,6 +206,78 @@ extension ArgumentInfoV0.CompletionKindV0 {
       self = .customAsync
     case .customDeprecated(_):
       self = .customDeprecated
+    }
+  }
+}
+
+// MARK: - JSON
+
+// These write what the tool info types' `Encodable` conformances do. Encoding
+// through those needs an `Encoder`, whose many requirements a program would
+// bind at every launch.
+
+extension JSONValue {
+  init(_ toolInfo: ToolInfoV0) {
+    self = .object([
+      "serializationVersion": .number(toolInfo.serializationVersion),
+      "command": JSONValue(toolInfo.command),
+    ])
+  }
+
+  private init(_ command: CommandInfoV0) {
+    self = .object([
+      "superCommands": command.superCommands.map(JSONValue.strings),
+      "shouldDisplay": .bool(command.shouldDisplay),
+      "commandName": .string(command.commandName),
+      "aliases": command.aliases.map(JSONValue.strings),
+      "abstract": command.abstract.map(JSONValue.string),
+      "discussion": command.discussion.map(JSONValue.string),
+      "defaultSubcommand": command.defaultSubcommand.map(JSONValue.string),
+      "subcommands": command.subcommands.map { .array($0.map(JSONValue.init)) },
+      "arguments": command.arguments.map { .array($0.map(JSONValue.init)) },
+    ])
+  }
+
+  private init(_ argument: ArgumentInfoV0) {
+    self = .object([
+      "kind": .string(argument.kind.rawValue),
+      "shouldDisplay": .bool(argument.shouldDisplay),
+      "sectionTitle": argument.sectionTitle.map(JSONValue.string),
+      "isOptional": .bool(argument.isOptional),
+      "isRepeating": .bool(argument.isRepeating),
+      "parsingStrategy": .string(argument.parsingStrategy.rawValue),
+      "names": argument.names.map { .array($0.map(JSONValue.init)) },
+      "preferredName": argument.preferredName.map(JSONValue.init),
+      "valueName": argument.valueName.map(JSONValue.string),
+      "defaultValue": argument.defaultValue.map(JSONValue.string),
+      "allValues": argument.allValues.map(JSONValue.strings),
+      "allValueDescriptions": argument.allValueDescriptions.map {
+        .object($0.mapValues(JSONValue.string))
+      },
+      "completionKind": argument.completionKind.map(JSONValue.init),
+      "abstract": argument.abstract.map(JSONValue.string),
+      "discussion": argument.discussion.map(JSONValue.string),
+    ])
+  }
+
+  private init(_ name: ArgumentInfoV0.NameInfoV0) {
+    self = .object([
+      "kind": .string(name.kind.rawValue),
+      "name": .string(name.name),
+    ])
+  }
+
+  private init(_ completionKind: ArgumentInfoV0.CompletionKindV0) {
+    switch completionKind {
+    case .list(let values):
+      self = .object(["list": .object(["values": .strings(values)])])
+    case .file(let extensions):
+      self = .object(["file": .object(["extensions": .strings(extensions)])])
+    case .shellCommand(let command):
+      self = .object(["shellCommand": .object(["command": .string(command)])])
+    default:
+      // The cases without associated values.
+      self = .object(["\(completionKind)": .object([:])])
     }
   }
 }

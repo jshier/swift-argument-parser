@@ -9,40 +9,26 @@
 //
 //===----------------------------------------------------------------------===//
 
+#if Foundation
 #if canImport(FoundationEssentials)
 internal import FoundationEssentials
 #else
 internal import Foundation
 #endif
+#endif
 
 extension Error {
   func describe() -> String {
+    #if Foundation
     if let description = (self as? LocalizedError)?.errorDescription {
       return description
-    } else {
-      #if canImport(FoundationEssentials)
-      return String(describing: self)
-      #else
-      if Swift.type(of: self) is NSError.Type {
-        return self.localizedDescription
-      } else {
-        return String(describing: self)
-      }
-      #endif
     }
-  }
-}
-
-enum JSONEncoder {
-  static func encode<T: Encodable>(_ value: T) -> String {
-    #if canImport(FoundationEssentials)
-    let encoder = FoundationEssentials.JSONEncoder()
-    #else
-    let encoder = Foundation.JSONEncoder()
+    #if !canImport(FoundationEssentials)
+    if Swift.type(of: self) is NSError.Type {
+      return self.localizedDescription
+    }
     #endif
-    encoder.outputFormatting = .prettyPrinted
-    encoder.outputFormatting.insert(.sortedKeys)
-    guard let encoded = try? encoder.encode(value) else { return "" }
-    return String(data: encoded, encoding: .utf8) ?? ""
+    #endif
+    return String(describing: self)
   }
 }

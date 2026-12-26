@@ -143,10 +143,16 @@ extension ValidationEndToEndTests {
   }
 
   @Test func customErrorValidation() {
+    #if Foundation
     // verify that error description is printed if available via LocalizedError
     expectErrorMessage(
       Foo.self, ["--throw", "Joe"],
       UserValidationError.userValidationError.errorDescription!)
+    #else
+    expectErrorMessage(
+      Foo.self, ["--throw", "Joe"],
+      String(describing: UserValidationError.userValidationError))
+    #endif
   }
 
   @Test func emptyErrorValidation() {

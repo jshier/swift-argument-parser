@@ -44,6 +44,7 @@ add_library(ArgumentParser
   Utilities/CollectionExtensions.swift
   Utilities/Mutex.swift
   Utilities/Foundation.swift
+  Utilities/JSONValue.swift
   Utilities/Platform.swift
   Utilities/SequenceExtensions.swift
   Utilities/StringExtensions.swift
@@ -62,6 +63,8 @@ set_target_properties(ArgumentParser PROPERTIES
   INTERFACE_INCLUDE_DIRECTORIES ${CMAKE_Swift_MODULE_DIRECTORY})
 target_compile_options(ArgumentParser PRIVATE
   $<$<BOOL:${BUILD_TESTING}>:-enable-testing>)
+# The `Foundation` trait in `Package@swift-6.1.swift`, always enabled.
+target_compile_definitions(ArgumentParser PRIVATE Foundation)
 target_link_libraries(ArgumentParser PRIVATE
   ArgumentParserToolInfo)
 if(Foundation_FOUND)

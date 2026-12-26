@@ -18,5 +18,6 @@ add_library(EndToEndTests
   SingleValueParsingStrategyTests.swift
   SubcommandEndToEndTests.swift
   ValidationEndToEndTests.swift)
+target_compile_definitions(EndToEndTests PRIVATE Foundation)
 target_link_libraries(EndToEndTests PUBLIC
   ArgumentParserTestHelpers)

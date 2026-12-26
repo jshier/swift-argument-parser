@@ -9,12 +9,14 @@ Add new items at the end of the relevant section under **Unreleased**.
 ### Additions
 
 - `CommandConfiguration` now accepts a `helpBanner`, a string printed verbatim above the overview on a command's help screen and inherited by its subcommands unless they provide their own banner or the empty string.
+- A `Foundation` package trait, enabled by default. Packages that depend on `ArgumentParser` with `traits: []` get a library that doesn't import Foundation, and describes errors by their `CustomStringConvertible` descriptions only, ignoring `LocalizedError`.
 
 ### Changes
 
 - ASCII property names now become option names by comparing bytes, without looking up Unicode properties for each character.
 - Parsing a command now builds its arguments once instead of twice, initializing and reflecting the command half as often.
 - The check for `--generate-completion-script` now builds its parsers only when an argument starts with that flag, instead of on every parse.
+- The JSON for `--experimental-dump-help` no longer comes from Foundation's `JSONEncoder`. The output is the same.
 
 ---
 
