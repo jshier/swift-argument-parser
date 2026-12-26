@@ -17,6 +17,7 @@ extension ParsableArguments {
       UniqueNamesValidator.self,
       UniqueSubcommandNamesValidator.self,
       NonsenseFlagsValidator.self,
+      DirectParsingValidator.self,
       {
         if #available(macOS 10.15, macCatalyst 13, iOS 13, tvOS 13, watchOS 6,
         *) {

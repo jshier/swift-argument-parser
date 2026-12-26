@@ -10,6 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+import CompilerPluginSupport
 import PackageDescription
 
 var package = Package(
@@ -18,6 +19,9 @@ var package = Package(
     .library(
       name: "ArgumentParser",
       targets: ["ArgumentParser"]),
+    .library(
+      name: "ArgumentParserMacros",
+      targets: ["ArgumentParserMacros"]),
     .plugin(
       name: "GenerateDoccReference",
       targets: ["GenerateDoccReference"]),
@@ -32,9 +36,27 @@ var package = Package(
         Describe errors with `LocalizedError` and `NSError`. Without this \
         trait, the library doesn't import Foundation.
         """),
+    .trait(
+      name: "Macros",
+      description: """
+        Provide the `@DirectParsing` macro, in `ArgumentParserMacros`. This \
+        needs swift-syntax.
+        """),
+    .trait(
+      name: "MacroTests",
+      description: "Test the macros. This needs swift-macro-testing.",
+      enabledTraits: ["Macros"]),
     .default(enabledTraits: ["Foundation"]),
   ],
-  dependencies: [],
+  // SwiftPM only resolves these for the traits that use them.
+  dependencies: [
+    .package(
+      url: "https://github.com/swiftlang/swift-syntax",
+      "601.0.0"..<"605.0.0"),
+    .package(
+      url: "https://github.com/pointfreeco/swift-macro-testing",
+      from: "0.6.0"),
+  ],
   targets: [
     // Core Library
     .target(
@@ -48,6 +70,21 @@ var package = Package(
     .target(
       name: "ArgumentParserToolInfo",
       exclude: ["CMakeLists.txt"]),
+
+    // Macros
+    .target(
+      name: "ArgumentParserMacros",
+      dependencies: ["ArgumentParser", "ArgumentParserMacrosPlugin"]),
+    .macro(
+      name: "ArgumentParserMacrosPlugin",
+      dependencies: [
+        .product(
+          name: "SwiftCompilerPlugin", package: "swift-syntax",
+          condition: .when(traits: ["Macros"])),
+        .product(
+          name: "SwiftSyntaxMacros", package: "swift-syntax",
+          condition: .when(traits: ["Macros"])),
+      ]),
 
     // Plugins
     .plugin(
@@ -105,6 +142,9 @@ var package = Package(
 
     // Tests
     .testTarget(
+      name: "ArgumentParserDirectParsingTests",
+      dependencies: ["ArgumentParser", "ArgumentParserMacros"]),
+    .testTarget(
       name: "ArgumentParserEndToEndTests",
       dependencies: ["ArgumentParser", "ArgumentParserTestHelpers"],
       exclude: ["CMakeLists.txt"]),
@@ -121,6 +161,14 @@ var package = Package(
       name: "ArgumentParserGenerateManualTests",
       dependencies: ["ArgumentParserTestHelpers"],
       exclude: ["Snapshots"]),
+    .testTarget(
+      name: "ArgumentParserMacrosTests",
+      dependencies: [
+        "ArgumentParserMacrosPlugin",
+        .product(
+          name: "MacroTesting", package: "swift-macro-testing",
+          condition: .when(traits: ["MacroTests"])),
+      ]),
     .testTarget(
       name: "ArgumentParserPackageManagerTests",
       dependencies: ["ArgumentParser", "ArgumentParserTestHelpers"],

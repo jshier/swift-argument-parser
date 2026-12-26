@@ -185,8 +185,11 @@ extension ParsableCommand {
   /// `true` if this command contains any array arguments that are declared
   /// with `.unconditionalRemaining`.
   internal static var includesPassthroughArguments: Bool {
-    ArgumentSet(self, visibility: .private, parent: nil)
-      .includesPassthroughArguments
+    let arguments =
+      parsesDirectly
+      ? ArgumentSet.definingPositionals(self)
+      : ArgumentSet(self, visibility: .private, parent: nil)
+    return arguments.includesPassthroughArguments
   }
 
   /// `true` if this command's default subcommand contains any array arguments

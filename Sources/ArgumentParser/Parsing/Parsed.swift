@@ -15,10 +15,15 @@ enum Parsed<Value> {
   /// Internally, this wraps an `ArgumentSet`, but that’s not `public` since it’s
   /// an implementation detail.
   case value(Value)
-  case definition((InputKey) -> ArgumentSet)
+  ///
+  /// `initial` is the value if the command line doesn't have one, as it is in
+  /// the definition; `nil` if there isn't any.
+  case definition((InputKey) -> ArgumentSet, initial: Value?)
 
-  internal init(_ makeSet: @escaping (InputKey) -> ArgumentSet) {
-    self = .definition(makeSet)
+  internal init(
+    initial: Value? = nil, _ makeSet: @escaping (InputKey) -> ArgumentSet
+  ) {
+    self = .definition(makeSet, initial: initial)
   }
 }
 
@@ -67,7 +72,7 @@ extension ParsedWrapper {
     case .value:
       fatalError(
         "Trying to get the argument set from a resolved/parsed property.")
-    case .definition(let a):
+    case .definition(let a, _):
       return a(key)
     }
   }

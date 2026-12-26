@@ -272,20 +272,99 @@ extension ArgumentSet {
 /// unrecognized dash-prefixed argument.
 struct LenientParser {
   var command: ParsableCommand.Type
+  /// The arguments defined so far: all of them, unless there's an `instance`.
   var argumentSet: ArgumentSet
   var inputArguments: SplitArguments
 
-  init(
-    _ command: ParsableCommand.Type, argumentSet: ArgumentSet,
-    _ split: SplitArguments
-  ) {
+  /// The command that's parsed, if that's done directly: its arguments are
+  /// defined when they're needed.
+  private(set) var instance: ParsableCommand?
+  private var hasDefinedPositionals = false
+  private var hasDefinedUnknown = false
+
+  init(_ command: ParsableCommand.Type, _ split: SplitArguments) {
     self.command = command
-    self.argumentSet = argumentSet
     self.inputArguments = split
+    if command.parsesDirectly {
+      #if DEBUG
+      // This validates the command and its option groups.
+      _ = ArgumentSet(command, visibility: .private, parent: nil)
+      #endif
+      self.argumentSet = ArgumentSet()
+      self.instance = command.init()
+    } else {
+      self.argumentSet = ArgumentSet(
+        command, visibility: .private, parent: nil)
+    }
   }
 
-  var defaultCapturesForPassthrough: Bool {
+  private(set) lazy var defaultCapturesForPassthrough: Bool =
     command.defaultIncludesPassthroughArguments
+
+  /// Defines some of the arguments of a command that's parsed directly.
+  ///
+  /// Returns `true` if it left out positional arguments that have to be defined
+  /// in any case.
+  @discardableResult
+  private mutating func define(
+    _ purpose: _PropertyVisitor.Purpose, _ result: inout ParsedValues
+  ) throws -> Bool {
+    guard var instance else { return false }
+    // One reference to the command, so that it's changed in place.
+    self.instance = nil
+    defer { self.instance = instance }
+    var visitor = _PropertyVisitor(purpose)
+    try visitor.visitAll(&instance)
+    for argument in visitor.sets.joined() {
+      argumentSet.append(argument)
+      try argument.initial(InputOrigin(), &result)
+    }
+    return visitor.hasPostponedPositionals
+  }
+
+  /// Returns the argument that matches the given option or flag.
+  private mutating func argument(
+    matching parsed: ParsedArgument, _ result: inout ParsedValues
+  ) throws -> ArgumentDefinition? {
+    if let argument = argumentSet.first(matching: parsed) { return argument }
+    guard instance != nil else { return nil }
+    try define(.find(parsed.name), &result)
+    if let argument = argumentSet.first(matching: parsed) { return argument }
+    guard !hasDefinedUnknown else { return nil }
+    hasDefinedUnknown = true
+    try define(.defineUnknown, &result)
+    return argumentSet.first(matching: parsed)
+  }
+
+  private mutating func definePositionals(
+    _ result: inout ParsedValues
+  ) throws {
+    guard instance != nil, !hasDefinedPositionals else { return }
+    hasDefinedPositionals = true
+    try define(.definePositionals, &result)
+  }
+
+  /// `true` if this argument set includes a positional argument that
+  /// unconditionally captures all remaining input.
+  ///
+  /// In that case, we shortcut out at the first sign of a positional argument
+  /// or unrecognized option/flag label.
+  private mutating func capturesForPassthrough(
+    _ result: inout ParsedValues
+  ) throws -> Bool {
+    try definePositionals(&result)
+    return defaultCapturesForPassthrough
+      || argumentSet.includesPassthroughArguments
+  }
+
+  /// Returns the command with the parsed values.
+  func decodeCommand(
+    from decoder: ArgumentDecoder
+  ) throws -> ParsableCommand {
+    guard var instance else { return try command.init(from: decoder) }
+    var visitor = _PropertyVisitor(.store(decoder))
+    try visitor.visitAll(&instance)
+    return instance
   }
 
   var subcommands: [ParsableCommand.Type] {
@@ -372,8 +451,8 @@ struct LenientParser {
       } else if let (_, element) = inputArguments.peekNext(),
         !element.isTerminator,
         case .option(let nextParsed) = element.value,
-        argumentSet.first(matching: nextParsed) == nil,
         nextParsed.value != nil,
+        try self.argument(matching: nextParsed, &result) == nil,
         let (actualOrigin, value) = inputArguments.popNextElementAsValue(
           after: originElement)
       {
@@ -507,7 +586,7 @@ struct LenientParser {
       let (_, element) = inputArguments.peekNext(),
       !element.isTerminator,
       case .option(let nextParsed) = element.value,
-      argumentSet.first(matching: nextParsed) != nil
+      try self.argument(matching: nextParsed, &result) != nil
     {
       // Fall back to flag behavior when the next element is a recognized option
       let origin = InputOrigin(elements: [originElement])
@@ -646,21 +725,15 @@ struct LenientParser {
     let originalInput = inputArguments
     defer { inputArguments = originalInput }
 
-    // If this argument set includes a positional argument that unconditionally
-    // captures all remaining input, we use a different behavior, where we
-    // shortcut out at the first sign of a positional argument or unrecognized
-    // option/flag label.
-    let capturesForPassthrough =
-      defaultCapturesForPassthrough
-      || argumentSet.contains(where: { arg in
-        arg.isRepeatingPositional && arg.parsingStrategy == .allRemainingInput
-      })
-
-    var result = ParsedValues(
-      elements: [:], originalInput: inputArguments.originalInput)
+    var result = ParsedValues(originalInput: inputArguments.originalInput)
     var allUsedOrigins = InputOrigin()
 
     try argumentSet.setInitialValues(into: &result)
+    // The option groups of a command that's parsed directly.
+    if try define(.open, &result) {
+      // Decoding an option group needs a value for each of its arguments.
+      try definePositionals(&result)
+    }
 
     // Loop over all arguments:
     ArgumentLoop: while let (origin, next) = inputArguments.popNext() {
@@ -692,7 +765,7 @@ struct LenientParser {
 
         // If we're capturing all, the first positional value represents the
         // start of positional input.
-        if capturesForPassthrough { break ArgumentLoop }
+        if try capturesForPassthrough(&result) { break ArgumentLoop }
         // We'll parse positional values later.
         break
       case .option(let parsed):
@@ -700,13 +773,15 @@ struct LenientParser {
         // input. If we can't find one, just move on to the next input. We
         // defer catching leftover arguments until we've fully extracted all
         // the information for the selected command.
-        guard let argument = argumentSet.first(matching: parsed) else {
+        guard let argument = try argument(matching: parsed, &result) else {
           // If we're capturing all, an unrecognized option/flag is the start
           // of positional input. However, the first time we see an option
           // pack (like `-fi`) it looks like a long name with a single-dash
           // prefix, which may not match an argument even if its subcomponents
           // will match.
-          if capturesForPassthrough && parsed.subarguments.isEmpty {
+          if parsed.subarguments.isEmpty,
+            try capturesForPassthrough(&result)
+          {
             break ArgumentLoop
           }
 
@@ -744,6 +819,9 @@ struct LenientParser {
     // Next: parse / consume the positional values.
     var unusedArguments = originalInput
     unusedArguments.removeAll(in: allUsedOrigins)
+    if !unusedArguments.elements.isEmpty {
+      try definePositionals(&result)
+    }
     try parsePositionalValues(from: unusedArguments, into: &result)
 
     return result

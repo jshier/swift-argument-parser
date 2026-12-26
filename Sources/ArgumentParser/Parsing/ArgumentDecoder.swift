@@ -61,10 +61,17 @@ final class ArgumentDecoder: Decoder {
 }
 
 extension ArgumentDecoder {
-  fileprivate func element(forKey key: InputKey) -> ParsedValues.Element? {
+  func element(forKey key: InputKey) -> ParsedValues.Element? {
     guard let element = values.element(forKey: key) else { return nil }
     usedOrigins.formUnion(element.inputOrigin)
     return element
+  }
+
+  /// The value of an option group or parent command that was decoded before.
+  func previousValue<T: ParsableArguments>(_ type: T.Type) -> T? {
+    // swift-format-ignore: NeverForceUnwrap
+    // The value is of the type it was saved with.
+    previouslyDecoded.first(where: { type == $0.type }).map { $0.value as! T }
   }
 }
 

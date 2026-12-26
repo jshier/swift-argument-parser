@@ -51,31 +51,38 @@ struct ArgumentDefinition {
     }
 
     var options: Options
-    var defaultValue: String?
     var keys: [InputKey]
-    var allValueStrings: [String]
     var isComposite: Bool
     var abstract: String
-    var discussion: ArgumentDiscussion?
     var valueName: String
     var visibility: ArgumentVisibility
     var parentTitle: String
 
+    // Describing values takes much longer than anything else here, so these are
+    // only made when they're shown.
+    private var makeDefaultValue: () -> String?
+    private var makeAllValueStrings: () -> [String]
+    private var makeDiscussion: () -> ArgumentDiscussion?
+
+    var defaultValue: String? { makeDefaultValue() }
+    var allValueStrings: [String] { makeAllValueStrings() }
+    var discussion: ArgumentDiscussion? { makeDiscussion() }
+
     init(
-      allValueStrings: [String],
+      allValueStrings: @escaping @autoclosure () -> [String],
       options: Options,
       help: ArgumentHelp?,
-      defaultValue: String?,
+      defaultValue: @escaping @autoclosure () -> String?,
       key: InputKey,
       isComposite: Bool
     ) {
       self.options = options
-      self.defaultValue = defaultValue
+      self.makeDefaultValue = defaultValue
       self.keys = [key]
-      self.allValueStrings = allValueStrings
+      self.makeAllValueStrings = allValueStrings
       self.isComposite = isComposite
       self.abstract = help?.abstract ?? ""
-      self.discussion = .init(help?.discussion, help?.argumentType)
+      self.makeDiscussion = { .init(help?.discussion, help?.argumentType) }
       self.valueName = help?.valueName ?? ""
       self.visibility = help?.visibility ?? .default
       self.parentTitle = ""
@@ -106,7 +113,8 @@ struct ArgumentDefinition {
 
   var kind: Kind
   var help: Help
-  var completion: CompletionKind
+  private var makeCompletion: () -> CompletionKind
+  var completion: CompletionKind { makeCompletion() }
   var parsingStrategy: ParsingStrategy
   var update: Update
   var initial: Initial
@@ -129,7 +137,7 @@ struct ArgumentDefinition {
   init(
     kind: Kind,
     help: Help,
-    completion: CompletionKind,
+    completion: @escaping @autoclosure () -> CompletionKind,
     parsingStrategy: ParsingStrategy = .default,
     update: Update,
     initial: @escaping Initial = { _, _ in }
@@ -143,7 +151,7 @@ struct ArgumentDefinition {
 
     self.kind = kind
     self.help = help
-    self.completion = completion
+    self.makeCompletion = completion
     self.parsingStrategy = parsingStrategy
     self.update = update
     self.initial = initial
@@ -316,27 +324,27 @@ extension ArgumentDefinition {
     container: Container.Type,
     key: InputKey,
     kind: ArgumentDefinition.Kind,
-    allValueStrings: [String],
+    allValueStrings: @escaping @autoclosure () -> [String],
     help: ArgumentHelp?,
-    defaultValueDescription: String?,
+    defaultValueDescription: @escaping @autoclosure () -> String?,
     parsingStrategy: ParsingStrategy,
     parser:
       @escaping (InputKey, InputOrigin, Name?, String) throws ->
       Container.Contained,
     initial: Container.Initial?,
-    completion: CompletionKind?
+    completion: @escaping @autoclosure () -> CompletionKind?
   ) where Container: ArgumentDefinitionContainer {
     self.init(
       kind: kind,
       help: .init(
-        allValueStrings: allValueStrings,
+        allValueStrings: allValueStrings(),
         options: Container.helpOptions.union(
           initial != nil ? [.isOptional] : []),
         help: help,
-        defaultValue: defaultValueDescription,
+        defaultValue: defaultValueDescription(),
         key: key,
         isComposite: false),
-      completion: completion ?? .default,
+      completion: completion() ?? .default,
       parsingStrategy: parsingStrategy,
       update: .unary({ (origin, name, valueString, parsedValues) in
         let value = try parser(key, origin, name, valueString)

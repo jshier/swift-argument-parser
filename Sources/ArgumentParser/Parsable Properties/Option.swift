@@ -313,7 +313,7 @@ extension Option where Value: ExpressibleByArgument {
     completion: CompletionKind? = nil
   ) {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init(initial: wrappedValue) { key in
         let arg = ArgumentDefinition(
           container: Bare<Value>.self,
           key: key,
@@ -432,7 +432,7 @@ extension Option {
     transform: @Sendable @escaping (String) throws -> Value
   ) {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init(initial: wrappedValue) { key in
         let arg = ArgumentDefinition(
           container: Bare<Value>.self,
           key: key,
@@ -522,7 +522,7 @@ extension Option {
     completion: CompletionKind? = nil
   ) where T: ExpressibleByArgument, Value == T? {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init(initial: .some(nil)) { key in
         let arg = ArgumentDefinition(
           container: Optional<T>.self,
           key: key,
@@ -570,7 +570,7 @@ extension Option {
     completion: CompletionKind? = nil
   ) where T: ExpressibleByArgument, Value == T? {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init(initial: .some(nil)) { key in
         let arg = ArgumentDefinition(
           kind: .name(key: key, specification: name),
           help: .init(
@@ -621,7 +621,7 @@ extension Option {
     completion: CompletionKind? = nil
   ) where T: ExpressibleByArgument, Value == T? {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init(initial: .some(_wrappedValue)) { key in
         let arg = ArgumentDefinition(
           container: Optional<T>.self,
           key: key,
@@ -664,7 +664,7 @@ extension Option {
     completion: CompletionKind? = nil
   ) where T: ExpressibleByArgument, Value == T? {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init(initial: .some(nil)) { key in
         let arg = ArgumentDefinition(
           container: Optional<T>.self,
           key: key,
@@ -710,7 +710,7 @@ extension Option {
   ) where T: ExpressibleByArgument, Value == T? {
     // Implementation matching the first initializer - hybrid flag/option behavior
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init(initial: .some(nil)) { key in
         let arg = ArgumentDefinition(
           kind: .name(key: key, specification: name),
           help: .init(
@@ -781,7 +781,7 @@ extension Option {
     transform: @Sendable @escaping (String) throws -> T
   ) where Value == T? {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init(initial: .some(nil)) { key in
         let arg = ArgumentDefinition(
           container: Optional<T>.self,
           key: key,
@@ -830,7 +830,7 @@ extension Option {
   ) where Value == T? {
     // Implementation with hybrid flag/option behavior and transform
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init(initial: .some(nil)) { key in
         let arg = ArgumentDefinition(
           kind: .name(key: key, specification: name),
           help: .init(
@@ -885,7 +885,7 @@ extension Option {
     transform: @Sendable @escaping (String) throws -> T
   ) where Value == T? {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init(initial: .some(_wrappedValue)) { key in
         let arg = ArgumentDefinition(
           container: Optional<T>.self,
           key: key,
@@ -929,7 +929,7 @@ extension Option {
     transform: @Sendable @escaping (String) throws -> T
   ) where Value == T? {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init(initial: .some(nil)) { key in
         let arg = ArgumentDefinition(
           container: Optional<T>.self,
           key: key,
@@ -975,7 +975,7 @@ extension Option {
   ) where Value == T? {
     // Implementation with hybrid flag/option behavior and transform
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init(initial: .some(nil)) { key in
         let arg = ArgumentDefinition(
           kind: .name(key: key, specification: name),
           help: .init(
@@ -1051,7 +1051,7 @@ extension Option {
     completion: CompletionKind? = nil
   ) where T: ExpressibleByArgument, Value == [T] {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init(initial: wrappedValue) { key in
         let arg = ArgumentDefinition(
           container: Array<T>.self,
           key: key,
@@ -1158,7 +1158,7 @@ extension Option {
     transform: @Sendable @escaping (String) throws -> T
   ) where Value == [T] {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init(initial: wrappedValue) { key in
         let arg = ArgumentDefinition(
           container: Array<T>.self,
           key: key,

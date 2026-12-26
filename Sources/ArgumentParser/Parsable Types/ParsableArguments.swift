@@ -34,6 +34,19 @@ public protocol ParsableArguments: Decodable, _SendableMetatype {
   ///
   /// Defaults to `"\(_errorLabel): "`.
   static var _errorPrefix: String { get }
+
+  /// The number of properties that `_visitProperty(at:_:)` knows.
+  ///
+  /// The `@DirectParsing` macro implements this and the next two requirements.
+  static var _propertyCount: Int { get }
+
+  /// The index of the option or flag with the given name, if it's one that the
+  /// macro could read.
+  static func _propertyIndex(_ kind: _PropertyNameKind, _ name: String) -> Int?
+
+  /// Shows a visitor the property at an index.
+  mutating func _visitProperty(
+    at index: Int, _ visitor: inout _PropertyVisitor) throws
 }
 
 /// A type that provides the `ParsableCommand` interface to a `ParsableArguments` type.
@@ -54,6 +67,15 @@ struct _WrappedParsableCommand<P: ParsableArguments>: ParsableCommand {
   }
 
   @OptionGroup var options: P
+
+  // What `@DirectParsing` generates, if it's of use.
+  static var _propertyCount: Int { P.parsesDirectly ? 1 : -1 }
+
+  mutating func _visitProperty(
+    at index: Int, _ visitor: inout _PropertyVisitor
+  ) throws {
+    try visitor.visit(&_options, "options")
+  }
 }
 
 extension ParsableArguments {
@@ -311,7 +333,20 @@ extension ArgumentSet {
     }
     #endif
 
-    let a: [ArgumentSet] = Mirror(reflecting: type.init())
+    let a =
+      type.parsesDirectly
+      ? ArgumentSet.defining(type, parent: parent)
+      : ArgumentSet.reflecting(type, parent: parent)
+    self.init(
+      a.joined().filter {
+        $0.help.visibility.isAtLeastAsVisible(as: visibility)
+      })
+  }
+
+  private static func reflecting(
+    _ type: ParsableArguments.Type, parent: InputKey?
+  ) -> [ArgumentSet] {
+    Mirror(reflecting: type.init())
       .children
       .compactMap { child -> ArgumentSet? in
         guard let codingKey = child.label else { return nil }
@@ -328,10 +363,6 @@ extension ArgumentSet {
           return ArgumentSet(arg)
         }
       }
-    self.init(
-      a.joined().filter {
-        $0.help.visibility.isAtLeastAsVisible(as: visibility)
-      })
   }
 }
 

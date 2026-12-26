@@ -19,6 +19,9 @@ extension StringProtocol where SubSequence == Substring {
         "`columns - wrappingIndent` should be always be greater than 0.")
       return ""
     }
+    if let result = asciiWrapped(to: columns, wrappingIndent: wrappingIndent) {
+      return result
+    }
 
     var result: [Substring] = []
 
@@ -52,6 +55,54 @@ extension StringProtocol where SubSequence == Substring {
         $0.isEmpty ? $0 : String(repeating: " ", count: wrappingIndent) + $0
       }
       .joined(separator: "\n")
+  }
+
+  /// Wraps a string that's all ASCII and has no carriage returns, where each
+  /// byte is a character; returns `nil` for any other.
+  ///
+  /// This finds the same lines as `wrapped(to:wrappingIndent:)`.
+  private func asciiWrapped(to columns: Int, wrappingIndent: Int) -> String? {
+    let text = Array(utf8)
+    guard text.allSatisfy({ $0 < 0x80 && $0 != 0x0D }) else { return nil }
+    let lineFeed = UInt8(ascii: "\n")
+    let space = UInt8(ascii: " ")
+
+    var result: [UInt8] = []
+    result.reserveCapacity(text.count + text.count / 2)
+    var hasLines = false
+    func append(_ line: Range<Int>) {
+      if hasLines { result.append(lineFeed) }
+      hasLines = true
+      guard !line.isEmpty else { return }
+      result.append(contentsOf: repeatElement(space, count: wrappingIndent))
+      result.append(contentsOf: text[line])
+    }
+
+    var current = 0
+    while true {
+      let count = Swift.min(text.count - current, columns)
+      let chunk = text[current..<current + count]
+      if let lastLineBreak = chunk.lastIndex(of: lineFeed) {
+        var start = current
+        for index in current...lastLineBreak where text[index] == lineFeed {
+          append(start..<index)
+          start = index + 1
+        }
+        current = lastLineBreak + 1
+      } else if chunk.endIndex == text.count {
+        append(current..<text.count)
+        break
+      } else if let nextSpace = chunk.lastIndex(of: space)
+        ?? text[current...].firstIndex(of: space)
+      {
+        append(current..<nextSpace)
+        current = nextSpace + 1
+      } else {
+        append(current..<text.count)
+        break
+      }
+    }
+    return String(decoding: result, as: UTF8.self)
   }
 
   /// Returns this string prefixed using a camel-case style.
@@ -283,6 +334,23 @@ extension StringProtocol where SubSequence == Substring {
   }
 
   func indentingEachLine(by n: Int) -> String {
+    // A line feed is a character unless it follows a carriage return.
+    if !utf8.contains(0x0D) {
+      let lineFeed = UInt8(ascii: "\n")
+      var result: [UInt8] = []
+      result.reserveCapacity(utf8.count + utf8.count / 4)
+      var isAtStart = true
+      for byte in utf8 {
+        if isAtStart && byte != lineFeed {
+          result.append(
+            contentsOf: repeatElement(UInt8(ascii: " "), count: n))
+        }
+        result.append(byte)
+        isAtStart = byte == lineFeed
+      }
+      return String(decoding: result, as: UTF8.self)
+    }
+
     let lines = self.split(separator: "\n", omittingEmptySubsequences: false)
     let spacer = String(repeating: " ", count: n)
     return lines.map {

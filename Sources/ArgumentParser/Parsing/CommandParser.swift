@@ -107,6 +107,8 @@ extension CommandParser {
     _ split: SplitArguments,
     requireSoloArgument: Bool = false
   ) throws {
+    guard !split.isEmpty else { return }
+
     if requireSoloArgument {
       // If we require exactly one input argument, then we require at least one
       // parsed argument. But we also allow more than one parsed argument
@@ -201,17 +203,12 @@ extension CommandParser {
   fileprivate mutating func parseCurrent(
     _ split: inout SplitArguments
   ) throws -> ParsableCommand {
-    // Build the command's argument set once: each build initializes and
-    // reflects the command.
-    let argumentSet = ArgumentSet(
-      currentNode.element, visibility: .private, parent: nil)
-
-    // Parse the arguments, ignoring anything unexpected
-    var parser = LenientParser(
-      currentNode.element, argumentSet: argumentSet, split)
+    // Parse the arguments, ignoring anything unexpected. The parser builds the
+    // command's argument set once: each build initializes the command.
+    var parser = LenientParser(currentNode.element, split)
     let values = try parser.parse()
 
-    if argumentSet.includesAllUnrecognizedArgument {
+    if parser.argumentSet.includesAllUnrecognizedArgument {
       // If this command includes an all-unrecognized argument, any built-in
       // flags will have been parsed into that argument. Check for flags
       // before decoding.
@@ -225,7 +222,7 @@ extension CommandParser {
     )
     var decodedResult: ParsableCommand
     do {
-      decodedResult = try currentNode.element.init(from: decoder)
+      decodedResult = try parser.decodeCommand(from: decoder)
     } catch {
       // If decoding this command failed, see if they were asking for
       // help before propagating that parsing failure.

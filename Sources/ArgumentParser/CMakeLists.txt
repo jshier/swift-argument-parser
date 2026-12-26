@@ -27,6 +27,7 @@ add_library(ArgumentParser
   Parsing/ArgumentDefinition.swift
   Parsing/ArgumentSet.swift
   Parsing/CommandParser.swift
+  Parsing/DirectParsing.swift
   Parsing/InputKey.swift
   Parsing/InputOrigin.swift
   Parsing/Name.swift
@@ -53,6 +54,7 @@ add_library(ArgumentParser
 
   Validators/AsyncCompletionsValidator.swift
   Validators/CodingKeyValidator.swift
+  Validators/DirectParsingValidator.swift
   Validators/NonsenseFlagsValidator.swift
   Validators/ParsableArgumentsValidation.swift
   Validators/PositionalArgumentsValidator.swift

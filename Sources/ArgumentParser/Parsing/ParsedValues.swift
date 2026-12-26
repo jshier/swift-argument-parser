@@ -22,7 +22,14 @@ struct ParsedValues {
   }
 
   /// These are the parsed key-value pairs.
-  var elements: [InputKey: Element] = [:]
+  ///
+  /// There are only as many as a command has properties, or fewer, so looking
+  /// through them is quicker than making a dictionary's type at launch.
+  private var elements: [Element] = []
+
+  private func index(of key: InputKey) -> Int? {
+    elements.firstIndex { $0.key == key }
+  }
 
   /// This is the *original* array of arguments that this was parsed from.
   ///
@@ -31,6 +38,10 @@ struct ParsedValues {
 
   /// Any arguments that are captured into an `.allUnrecognized` argument.
   var capturedUnrecognizedArguments = SplitArguments(originalInput: [])
+
+  init(originalInput: [String]) {
+    self.originalInput = originalInput
+  }
 }
 
 extension ParsedValues {
@@ -40,20 +51,20 @@ extension ParsedValues {
   }
 
   mutating func set(_ element: Element) {
-    if let e = elements[element.key] {
+    if let index = index(of: element.key) {
       // Merge the source values. We need to keep track
       // of any previous source indexes we have used for
       // this key.
       var element = element
-      element.inputOrigin.formUnion(e.inputOrigin)
-      elements[element.key] = element
+      element.inputOrigin.formUnion(elements[index].inputOrigin)
+      elements[index] = element
     } else {
-      elements[element.key] = element
+      elements.append(element)
     }
   }
 
   func element(forKey key: InputKey) -> Element? {
-    elements[key]
+    index(of: key).map { elements[$0] }
   }
 
   mutating func update<A>(

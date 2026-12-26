@@ -35,6 +35,10 @@ public struct OptionGroup<Value: ParsableArguments>: Decodable, ParsedWrapper {
   internal var _parsedValue: Parsed<Value>
   internal var _visibility: ArgumentVisibility
 
+  /// The value while a command line is parsed directly: its properties are
+  /// still definitions.
+  internal var _opened: Value?
+
   // FIXME: Adding this property works around the crasher described in
   // https://github.com/apple/swift-argument-parser/issues/338
   internal var _dummy: Bool = false

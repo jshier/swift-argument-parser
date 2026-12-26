@@ -79,8 +79,9 @@ enum MessageInfo {
       parserError = .userValidationError(error)
     }
 
-    var usage = HelpGenerator(commandStack: commandStack, visibility: .default)
-      .usageMessage()
+    let generator = HelpGenerator(
+      commandStack: commandStack, visibility: .default)
+    var usage = generator.usageMessage()
 
     let commandNames = commandStack.map { $0._commandName }.joined(
       separator: " ")
@@ -132,12 +133,7 @@ enum MessageInfo {
           + HelpGenerator(commandStack: [type.asCommand], visibility: .default)
           .rendered(screenWidth: columns)
       }()
-      // swift-format-ignore: NeverForceUnwrap
-      // FIXME: refactor to avoid force unwrap
-      // this requires a lot of non-local reasoning to understand why the force
-      // unwrap is safe
-      let argumentSet = ArgumentSet(
-        commandStack.last!, visibility: .default, parent: nil)
+      let argumentSet = generator.arguments
       let message = argumentSet.errorDescription(error: parserError) ?? ""
       let helpAbstract = argumentSet.helpDescription(error: parserError) ?? ""
       self = .validation(message: message, usage: usage, help: helpAbstract)

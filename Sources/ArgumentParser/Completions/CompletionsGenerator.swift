@@ -150,6 +150,7 @@ extension String {
 
   func replacing(_ old: Self, with new: Self) -> Self {
     guard !old.isEmpty else { return self }
+    if let result = asciiReplacing(old, with: new) { return result }
 
     var result = ""
     var startIndex = self.startIndex
@@ -170,6 +171,38 @@ extension String {
     result.append(contentsOf: self[startIndex..<self.endIndex])
 
     return result
+  }
+
+  /// Replaces by bytes, or returns `nil` if this string or `old` isn't ASCII,
+  /// or characters of `old` could be part of others (a line feed can).
+  private func asciiReplacing(_ old: Self, with new: Self) -> Self? {
+    guard let first = old.utf8.first,
+      old.utf8.allSatisfy({ $0 >= 0x20 && $0 < 0x80 })
+    else { return nil }
+    let input = utf8
+    // Without branches, this looks at many bytes at a time.
+    var isFound: UInt8 = 0
+    var allBits: UInt8 = 0
+    for byte in input {
+      isFound |= byte == first ? 1 : 0
+      allBits |= byte
+    }
+    guard allBits < 0x80 else { return nil }
+    guard isFound != 0 else { return self }
+
+    var result: [UInt8] = []
+    result.reserveCapacity(input.count + input.count / 4)
+    var index = input.startIndex
+    while index < input.endIndex {
+      if input[index] == first, input[index...].starts(with: old.utf8) {
+        result.append(contentsOf: new.utf8)
+        index = input.index(index, offsetBy: old.utf8.count)
+      } else {
+        result.append(input[index])
+        index = input.index(after: index)
+      }
+    }
+    return String(decoding: result, as: UTF8.self)
   }
 
   func firstMatch(

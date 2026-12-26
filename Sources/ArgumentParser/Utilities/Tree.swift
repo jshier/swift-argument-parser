@@ -44,30 +44,19 @@ extension Tree {
   /// Returns a path of tree nodes that traverses from this node to the first
   /// node (breadth-first) that matches the given predicate.
   func path(toFirstWhere predicate: (Element) -> Bool) -> [Tree] {
-    var visited: Set<Tree> = []
     var toVisit: [Tree] = [self]
     var currentIndex = 0
 
-    // For each node, the neighbor that is most efficiently used to reach
-    // that node.
-    var cameFrom: [Tree: Tree] = [:]
-
-    while let current = toVisit[currentIndex...].first {
+    while currentIndex < toVisit.count {
+      let current = toVisit[currentIndex]
       currentIndex += 1
       if predicate(current.element) {
-        // Reconstruct the path from `self` to `current`.
-        return sequence(first: current, next: { cameFrom[$0] }).reversed()
+        // Follow the parents back from `current` to `self`.
+        return sequence(
+          first: current, next: { $0 === self ? nil : $0.parent }
+        ).reversed()
       }
-      visited.insert(current)
-
-      for child in current.children where !visited.contains(child) {
-        if !toVisit.contains(child) {
-          toVisit.append(child)
-        }
-
-        // Coming from `current` is the best path to `neighbor`.
-        cameFrom[child] = current
-      }
+      toVisit.append(contentsOf: current.children)
     }
 
     // Didn't find a path!

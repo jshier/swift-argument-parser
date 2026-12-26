@@ -152,7 +152,15 @@ internal struct HelpGenerator {
   var abstract: String
   var usage: String
   var helpBanner: String
-  var sections: [Section]
+  /// The arguments of the command, without the ones for help and the version.
+  private(set) var arguments: ArgumentSet
+  private var visibility: ArgumentVisibility
+
+  /// What `rendered(screenWidth:)` shows below the usage.
+  var sections: [Section] {
+    HelpGenerator.generateSections(
+      commandStack: commandStack, arguments: arguments, visibility: visibility)
+  }
 
   init(commandStack: [ParsableCommand.Type], visibility: ArgumentVisibility) {
     guard let root = commandStack.first, let currentCommand = commandStack.last
@@ -161,6 +169,8 @@ internal struct HelpGenerator {
     let currentArgSet = ArgumentSet(
       currentCommand, visibility: visibility, parent: nil)
     self.commandStack = commandStack
+    self.arguments = currentArgSet
+    self.visibility = visibility
 
     // Build the tool name and subcommand name from the command configuration
     var toolName = commandStack.map { $0._commandName }.joined(separator: " ")
@@ -191,9 +201,6 @@ internal struct HelpGenerator {
       }
       self.abstract += "\n\(currentCommand.configuration.discussion)"
     }
-
-    self.sections = HelpGenerator.generateSections(
-      commandStack: commandStack, visibility: visibility)
   }
 
   init(_ type: ParsableArguments.Type, visibility: ArgumentVisibility) {
@@ -201,7 +208,8 @@ internal struct HelpGenerator {
   }
 
   private static func generateSections(
-    commandStack: [ParsableCommand.Type], visibility: ArgumentVisibility
+    commandStack: [ParsableCommand.Type], arguments: ArgumentSet,
+    visibility: ArgumentVisibility
   ) -> [Section] {
     guard !commandStack.isEmpty else { return [] }
 
@@ -214,7 +222,7 @@ internal struct HelpGenerator {
 
     /// Start with a full slice of the ArgumentSet so we can peel off one or
     /// more elements at a time.
-    var args = commandStack.argumentsForHelp(visibility: visibility)[...]
+    var args = commandStack.addingBuiltInArguments(to: arguments)[...]
     while let arg = args.popFirst() {
       assert(arg.help.visibility.isAtLeastAsVisible(as: visibility))
 
@@ -371,7 +379,7 @@ internal struct HelpGenerator {
     return "Usage: \(usage.hangingIndentingEachLine(by: 7))"
   }
 
-  var includesSubcommands: Bool {
+  private func includesSubcommands(_ sections: [Section]) -> Bool {
     guard
       let subcommandSection = sections.first(where: {
         switch $0.header {
@@ -385,6 +393,7 @@ internal struct HelpGenerator {
 
   func rendered(screenWidth: Int? = nil) -> String {
     let screenWidth = screenWidth ?? HelpGenerator.systemScreenWidth
+    let sections = sections
     let renderedSections =
       sections
       .map { $0.rendered(screenWidth: screenWidth) }
@@ -398,7 +407,7 @@ internal struct HelpGenerator {
       : "OVERVIEW: \(abstract)".wrapped(to: screenWidth) + "\n\n"
 
     var helpSubcommandMessage = ""
-    if includesSubcommands {
+    if includesSubcommands(sections) {
       var names = commandStack.map { $0._commandName }
       // swift-format-ignore: NeverForceUnwrap
       // We must have a non-empty command stack to have gotten this far.
@@ -536,14 +545,10 @@ extension BidirectionalCollection where Element == ParsableCommand.Type {
     )
   }
 
-  /// Returns the ArgumentSet for the last command in this stack, including
-  /// help and version flags, when appropriate.
-  func argumentsForHelp(visibility: ArgumentVisibility) -> ArgumentSet {
-    guard
-      var arguments = self.last.map({
-        ArgumentSet($0, visibility: visibility, parent: nil)
-      })
-    else { return ArgumentSet() }
+  /// Returns the arguments of the last command in this stack, with help and
+  /// version flags, when appropriate.
+  func addingBuiltInArguments(to arguments: ArgumentSet) -> ArgumentSet {
+    var arguments = arguments
     self.versionArgumentDefinition().map { arguments.append($0) }
     self.helpArgumentDefinition().map { arguments.append($0) }
 

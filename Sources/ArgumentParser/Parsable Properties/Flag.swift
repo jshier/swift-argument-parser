@@ -223,7 +223,7 @@ extension Flag where Value == Bool? {
     help: ArgumentHelp? = nil
   ) {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init(initial: .some(nil)) { key in
         .flag(
           key: key,
           name: name,
@@ -281,7 +281,7 @@ extension Flag where Value == Bool {
     help: ArgumentHelp? = nil
   ) {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init(initial: initial) { key in
         .flag(key: key, name: name, default: initial, help: help)
       })
   }
@@ -315,7 +315,7 @@ extension Flag where Value == Bool {
     help: ArgumentHelp?
   ) {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init(initial: initial) { key in
         .flag(
           key: key,
           name: name,
@@ -405,7 +405,7 @@ extension Flag where Value == Int {
     help: ArgumentHelp? = nil
   ) {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init(initial: 0) { key in
         .counter(key: key, name: name, help: help)
       })
   }
@@ -423,7 +423,7 @@ extension Flag where Value: EnumerableFlag {
     help: ArgumentHelp?
   ) {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init(initial: initial) { key in
         // Create a string representation of the default value. Since this is a
         // flag, the default value to show to the user is the `--value-name`
         // flag that a user would provide on the command line, not a Swift value.
@@ -547,7 +547,7 @@ extension Flag {
     help: ArgumentHelp? = nil
   ) where Value == Element?, Element: EnumerableFlag {
     self.init(
-      _parsedValue: .init { parentKey in
+      _parsedValue: .init(initial: .some(nil)) { parentKey in
         let caseHelps = Element.allCases.map { Element.help(for: $0) }
         let hasCustomCaseHelp = caseHelps.contains(where: { $0 != nil })
 
@@ -587,7 +587,7 @@ extension Flag {
     help: ArgumentHelp? = nil
   ) where Value == [Element], Element: EnumerableFlag {
     self.init(
-      _parsedValue: .init { parentKey in
+      _parsedValue: .init(initial: initial) { parentKey in
         let caseHelps = Element.allCases.map { Element.help(for: $0) }
         let hasCustomCaseHelp = caseHelps.contains(where: { $0 != nil })
 
