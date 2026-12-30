@@ -150,8 +150,47 @@ extension String {
 
   func replacing(_ old: Self, with new: Self) -> Self {
     guard !old.isEmpty else { return self }
-    if let result = asciiReplacing(old, with: new) { return result }
+    return replacingByte(old, with: new) ?? replacingCharacters(old, with: new)
+  }
 
+  /// Replaces a single ASCII character, or returns `nil` if comparing bytes
+  /// might not give what comparing characters does.
+  ///
+  /// A byte that isn't beside one of a longer character is a character by
+  /// itself, except in a carriage return and line feed.
+  func replacingByte(_ old: Self, with new: Self) -> Self? {
+    // These three have equivalents outside ASCII, which are equal to them.
+    guard old.utf8.count == 1, let old = old.utf8.first,
+      (0x20..<0x7F).contains(old),
+      old != UInt8(ascii: ";"), old != UInt8(ascii: "`"),
+      old != UInt8(ascii: "K")
+    else { return nil }
+
+    let replaced = utf8.withContiguousStorageIfAvailable { bytes -> Self? in
+      guard var match = bytes.firstIndex(of: old) else { return self }
+
+      var result: [UInt8] = []
+      result.reserveCapacity(bytes.count + new.utf8.count * 4)
+      var start = 0
+      while true {
+        if match > 0, bytes[match - 1] >= 0x80 { return nil }
+        let end = match + 1
+        if end < bytes.count, bytes[end] >= 0x80 { return nil }
+
+        result.append(contentsOf: bytes[start..<match])
+        result.append(contentsOf: new.utf8)
+        start = end
+        guard let next = bytes[start...].firstIndex(of: old) else { break }
+        match = next
+      }
+      result.append(contentsOf: bytes[start...])
+      return String(decoding: result, as: UTF8.self)
+    }
+    return replaced ?? nil
+  }
+
+  /// Replaces a string of any characters, for `replacing(_:with:)`.
+  func replacingCharacters(_ old: Self, with new: Self) -> Self {
     var result = ""
     var startIndex = self.startIndex
 
@@ -171,38 +210,6 @@ extension String {
     result.append(contentsOf: self[startIndex..<self.endIndex])
 
     return result
-  }
-
-  /// Replaces by bytes, or returns `nil` if this string or `old` isn't ASCII,
-  /// or characters of `old` could be part of others (a line feed can).
-  private func asciiReplacing(_ old: Self, with new: Self) -> Self? {
-    guard let first = old.utf8.first,
-      old.utf8.allSatisfy({ $0 >= 0x20 && $0 < 0x80 })
-    else { return nil }
-    let input = utf8
-    // Without branches, this looks at many bytes at a time.
-    var isFound: UInt8 = 0
-    var allBits: UInt8 = 0
-    for byte in input {
-      isFound |= byte == first ? 1 : 0
-      allBits |= byte
-    }
-    guard allBits < 0x80 else { return nil }
-    guard isFound != 0 else { return self }
-
-    var result: [UInt8] = []
-    result.reserveCapacity(input.count + input.count / 4)
-    var index = input.startIndex
-    while index < input.endIndex {
-      if input[index] == first, input[index...].starts(with: old.utf8) {
-        result.append(contentsOf: new.utf8)
-        index = input.index(index, offsetBy: old.utf8.count)
-      } else {
-        result.append(input[index])
-        index = input.index(after: index)
-      }
-    }
-    return String(decoding: result, as: UTF8.self)
   }
 
   func firstMatch(

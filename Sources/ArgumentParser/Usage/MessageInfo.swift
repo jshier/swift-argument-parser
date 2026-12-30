@@ -79,18 +79,19 @@ enum MessageInfo {
       parserError = .userValidationError(error)
     }
 
-    let generator = HelpGenerator(
-      commandStack: commandStack, visibility: .default)
-    var usage = generator.usageMessage()
-
-    let commandNames = commandStack.map { $0._commandName }.joined(
-      separator: " ")
-    if let helpName = commandStack.getPrimaryHelpName() {
-      if !usage.isEmpty {
-        usage += "\n"
+    /// Returns the usage string, with how to ask for help.
+    func usage(_ generator: HelpGenerator) -> String {
+      var usage = generator.usageMessage()
+      let commandNames = commandStack.map { $0._commandName }.joined(
+        separator: " ")
+      if let helpName = commandStack.getPrimaryHelpName() {
+        if !usage.isEmpty {
+          usage += "\n"
+        }
+        usage +=
+          "  See '\(commandNames) \(helpName.synopsisString)' for more information."
       }
-      usage +=
-        "  See '\(commandNames) \(helpName.synopsisString)' for more information."
+      return usage
     }
 
     // Parsing errors and user-thrown validation errors have the usage
@@ -99,7 +100,11 @@ enum MessageInfo {
     if case .userValidationError(let error) = parserError {
       switch error {
       case let error as ValidationError:
-        self = .validation(message: error.message, usage: usage, help: "")
+        self = .validation(
+          message: error.message,
+          usage: usage(
+            HelpGenerator(commandStack: commandStack, visibility: .default)),
+          help: "")
       case let error as CleanExit:
         switch error.base {
         case .helpRequest(let command):
@@ -127,8 +132,12 @@ enum MessageInfo {
         self = .other(message: error.describe(), exitCode: .failure)
       }
     } else if let parserError = parserError {
+      let generator = HelpGenerator(
+        commandStack: commandStack, visibility: .default)
       let usage: String = {
-        guard case ParserError.noArguments = parserError else { return usage }
+        guard case ParserError.noArguments = parserError else {
+          return usage(generator)
+        }
         return "\n"
           + HelpGenerator(commandStack: [type.asCommand], visibility: .default)
           .rendered(screenWidth: columns)

@@ -35,24 +35,26 @@ public protocol ParsableArguments: Decodable, _SendableMetatype {
   /// Defaults to `"\(_errorLabel): "`.
   static var _errorPrefix: String { get }
 
-  /// The number of properties that `_visitProperty(at:_:)` knows.
+  /// Whether this type implements `_describeProperties(to:)` and
+  /// `_decodeProperties(from:)` (experimental).
   ///
-  /// The `@DirectParsing` macro implements this and the next two requirements.
-  static var _propertyCount: Int { get }
+  /// The `DirectParsing` macro implements all three. By default, a type is
+  /// reflected and decoded instead.
+  static var _handsOverProperties: Bool { get }
 
-  /// The index of the option or flag with the given name, if it's one that the
-  /// macro could read.
-  static func _propertyIndex(_ kind: _PropertyNameKind, _ name: String) -> Int?
+  /// Passes every property to the given describer, in the order they're
+  /// declared (experimental).
+  mutating func _describeProperties(to describer: inout _PropertyDescriber)
 
-  /// Shows a visitor the property at an index.
-  mutating func _visitProperty(
-    at index: Int, _ visitor: inout _PropertyVisitor) throws
+  /// Sets every property from the given decoder, in the order they're declared
+  /// (experimental).
+  mutating func _decodeProperties(from decoder: _PropertyDecoder) throws
 }
 
 /// A type that provides the `ParsableCommand` interface to a `ParsableArguments` type.
 struct _WrappedParsableCommand<P: ParsableArguments>: ParsableCommand {
   static var _commandName: String {
-    let name = String(describing: P.self).convertedToSnakeCase()
+    let name = unqualifiedName(of: P.self).convertedToSnakeCase()
 
     // If the type is named something like "TransformOptions", we only want
     // to use "transform" as the command name.
@@ -67,15 +69,6 @@ struct _WrappedParsableCommand<P: ParsableArguments>: ParsableCommand {
   }
 
   @OptionGroup var options: P
-
-  // What `@DirectParsing` generates, if it's of use.
-  static var _propertyCount: Int { P.parsesDirectly ? 1 : -1 }
-
-  mutating func _visitProperty(
-    at index: Int, _ visitor: inout _PropertyVisitor
-  ) throws {
-    try visitor.visit(&_options, "options")
-  }
 }
 
 extension ParsableArguments {
@@ -311,19 +304,58 @@ func nilOrValue(_ value: Any) -> Any? {
 /// Existential protocol for property wrappers, so that they can provide
 /// the argument set that they define.
 protocol ArgumentSetProvider {
-  func argumentSet(for key: InputKey) -> ArgumentSet
+  func appendArguments(for key: InputKey, to set: inout ArgumentSet)
 
   var _visibility: ArgumentVisibility { get }
 }
 
 extension ArgumentSetProvider {
   var _visibility: ArgumentVisibility { .default }
+
+  func argumentSet(for key: InputKey) -> ArgumentSet {
+    var set = ArgumentSet()
+    appendArguments(for: key, to: &set)
+    return set
+  }
 }
 
 extension ArgumentSet {
   init(
     _ type: ParsableArguments.Type, visibility: ArgumentVisibility,
-    parent: InputKey?
+    parent: InputKey?, context: ArgumentSetContext? = nil
+  ) {
+    self.init()
+    self.context = context
+    append(definitionsOf: type, parent: parent)
+    if visibility != .private {
+      content.removeAll(where: {
+        !$0.help.visibility.isAtLeastAsVisible(as: visibility)
+      })
+    }
+  }
+
+  /// Appends the definitions of every property of the given type, including
+  /// the ones that aren't parsed.
+  mutating func append(
+    definitionsOf type: ParsableArguments.Type, parent: InputKey?
+  ) {
+    // Only an option group can be in several commands.
+    guard let context, context.sharesDefinitions, let parent else {
+      makeDefinitions(of: type, parent: parent)
+      return
+    }
+    let path = parent.fullPath
+    if let definitions = context.definitions(of: type, path: path) {
+      append(contentsOf: definitions)
+      return
+    }
+    let start = content.endIndex
+    makeDefinitions(of: type, parent: parent)
+    context.save(Array(content[start...]), of: type, path: path)
+  }
+
+  private mutating func makeDefinitions(
+    of type: ParsableArguments.Type, parent: InputKey?
   ) {
     #if DEBUG
     do {
@@ -333,36 +365,42 @@ extension ArgumentSet {
     }
     #endif
 
-    let a =
-      type.parsesDirectly
-      ? ArgumentSet.defining(type, parent: parent)
-      : ArgumentSet.reflecting(type, parent: parent)
-    self.init(
-      a.joined().filter {
-        $0.help.visibility.isAtLeastAsVisible(as: visibility)
-      })
-  }
+    context?.describedInstance = nil
 
-  private static func reflecting(
-    _ type: ParsableArguments.Type, parent: InputKey?
-  ) -> [ArgumentSet] {
-    Mirror(reflecting: type.init())
-      .children
-      .compactMap { child -> ArgumentSet? in
-        guard let codingKey = child.label else { return nil }
+    // The properties share their parent's path.
+    let path = parent?.fullPath ?? []
 
-        if let parsed = child.value as? ArgumentSetProvider {
-          let key = InputKey(name: codingKey, parent: parent)
-          return parsed.argumentSet(for: key)
-        } else {
-          let arg = ArgumentDefinition(
-            unparsedKey: codingKey,
-            default: nilOrValue(child.value), parent: parent)
+    if type._handsOverProperties {
+      var describer = _PropertyDescriber(arguments: self, path: path)
+      // Leave the describer as the definitions' only owner.
+      self = ArgumentSet()
+      var instance = type.init()
+      instance._describeProperties(to: &describer)
+      self = describer.arguments
+      context?.describedInstance = instance
+      return
+    }
 
-          // Save a non-wrapped property as is
-          return ArgumentSet(arg)
-        }
+    // A reflected type is decoded as `Decodable` does it, which needs an
+    // element for each property, those of its option groups included.
+    let defersDefinitions = context?.defersDefinitions ?? false
+    context?.defersDefinitions = false
+    defer { context?.defersDefinitions = defersDefinitions }
+
+    let children = Mirror(reflecting: type.init()).children
+    if content.isEmpty { content.reserveCapacity(children.count) }
+    for child in children {
+      guard let label = child.label else { continue }
+      let key = InputKey(name: label, path: path)
+      if let property = child.value as? ArgumentSetProvider {
+        property.appendArguments(for: key, to: &self)
+      } else {
+        // Save a non-wrapped property as is
+        append(
+          ArgumentDefinition(
+            unparsedKey: key, default: nilOrValue(child.value)))
       }
+    }
   }
 }
 

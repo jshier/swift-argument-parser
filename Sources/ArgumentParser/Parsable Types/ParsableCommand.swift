@@ -37,7 +37,7 @@ public protocol ParsableCommand: ParsableArguments {
 extension ParsableCommand {
   public static var _commandName: String {
     configuration.commandName
-      ?? String(describing: Self.self).convertedToSnakeCase(separator: "-")
+      ?? unqualifiedName(of: Self.self).convertedToSnakeCase(separator: "-")
   }
 
   public static var configuration: CommandConfiguration {
@@ -185,19 +185,8 @@ extension ParsableCommand {
   /// `true` if this command contains any array arguments that are declared
   /// with `.unconditionalRemaining`.
   internal static var includesPassthroughArguments: Bool {
-    let arguments =
-      parsesDirectly
-      ? ArgumentSet.definingPositionals(self)
-      : ArgumentSet(self, visibility: .private, parent: nil)
-    return arguments.includesPassthroughArguments
-  }
-
-  /// `true` if this command's default subcommand contains any array arguments
-  /// that are declared with `.unconditionalRemaining`.
-  ///
-  /// This is `false` if there's no default subcommand.
-  internal static var defaultIncludesPassthroughArguments: Bool {
-    configuration.defaultSubcommand?.includesPassthroughArguments == true
+    ArgumentSet(self, visibility: .private, parent: nil)
+      .includesPassthroughArguments
   }
 
   #if DEBUG

@@ -254,12 +254,12 @@ extension ErrorMessageGenerator {
 extension ErrorMessageGenerator {
   func arguments(for key: InputKey) -> [ArgumentDefinition] {
     arguments
-      .filter { $0.help.keys.contains(key) }
+      .filter { $0.help.key == key }
   }
 
   func help(for key: InputKey) -> ArgumentDefinition.Help? {
     arguments
-      .first { $0.help.keys.contains(key) }
+      .first { $0.help.key == key }
       .map { $0.help }
   }
 

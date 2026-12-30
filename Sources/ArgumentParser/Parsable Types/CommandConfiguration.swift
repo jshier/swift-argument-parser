@@ -65,7 +65,9 @@ public struct CommandConfiguration: Sendable {
   /// Use 'ungroupedSubcommands' to access 'groupedSubcommands' to retain the grouping structure.
   public var subcommands: [ParsableCommand.Type] {
     get {
-      ungroupedSubcommands + groupedSubcommands.flatMap { $0.subcommands }
+      groupedSubcommands.isEmpty
+        ? ungroupedSubcommands
+        : ungroupedSubcommands + groupedSubcommands.flatMap { $0.subcommands }
     }
 
     set {

@@ -250,6 +250,11 @@ extension SplitArguments.Element {
     }
   }
 
+  var isOption: Bool {
+    if case .option = value { return true }
+    return false
+  }
+
   var isTerminator: Bool {
     switch value {
     case .terminator: return true
@@ -363,7 +368,7 @@ extension SplitArguments {
     let targetOrigin = InputOrigin.Element.argumentIndex(matchedArgumentIndex)
 
     // Check if there's a terminator between the origin and target
-    if hasTerminatorBetween(origin, targetOrigin) {
+    if hasTerminator(in: start..<elementIndex) {
       return nil
     }
 
@@ -371,23 +376,12 @@ extension SplitArguments {
     return (targetOrigin, value)
   }
 
-  /// Helper function to check if there's a terminator between two origins.
-  private func hasTerminatorBetween(
-    _ originElement: InputOrigin.Element,
-    _ targetOrigin: InputOrigin.Element
-  ) -> Bool {
-    guard case .argumentIndex(let currentIndex) = originElement,
-      case .argumentIndex(let targetIndex) = targetOrigin
-    else { return false }
-
-    // Check if there's a terminator between current position and target position
-    let terminatorIndex = elements.firstIndex { element in
-      element.isTerminator
-        && element.index.inputIndex > currentIndex.inputIndex
-        && element.index.inputIndex < targetIndex.inputIndex
-    }
-
-    return terminatorIndex != nil
+  /// Returns whether there's a terminator among the elements in `range`.
+  ///
+  /// A terminator is an input of its own, so it's between two others exactly
+  /// if it's among the elements between them.
+  private func hasTerminator(in range: Range<Int>) -> Bool {
+    elements[range].contains(where: { $0.isTerminator })
   }
 
   /// Pops the next `.value` after the given index.
@@ -405,7 +399,7 @@ extension SplitArguments {
       elements[resultIndex].index)
 
     // Check if there's a terminator between the origin and target
-    if hasTerminatorBetween(origin, targetOrigin) {
+    if hasTerminator(in: start..<resultIndex) {
       return nil
     }
 
@@ -433,15 +427,16 @@ extension SplitArguments {
     // Elements are sorted by their `InputIndex`. Find the first `InputIndex`
     // after `origin`:
     guard
-      let nextIndex = elements[start...].first(where: {
+      let nextPosition = elements[start...].firstIndex(where: {
         $0.index.subIndex == .complete
-      })?.index
+      })
     else { return nil }
+    let nextIndex = elements[nextPosition].index
 
     let targetOrigin = InputOrigin.Element.argumentIndex(nextIndex)
 
     // Check if there's a terminator between the origin and target
-    if hasTerminatorBetween(origin, targetOrigin) {
+    if hasTerminator(in: start..<nextPosition) {
       return nil
     }
 
@@ -575,12 +570,64 @@ extension SplitArguments {
     }
   }
 
+  /// Removes the elements at every position in the given origin, as removing
+  /// each of them does.
   mutating func removeAll(in origin: InputOrigin) {
-    // swift-format-ignore: ReplaceForEachWithForLoop
-    // does not conform to collection.
-    origin.forEach {
-      remove(at: $0)
+    if let element = origin.soleElement {
+      remove(at: element)
+    } else {
+      removeSorted(origin.elements)
     }
+  }
+
+  /// Removes the elements at the given origins, which must be in ascending
+  /// order, in one pass.
+  private mutating func removeSorted(_ origins: [InputOrigin.Element]) {
+    // Walk backward through both, moving each element that stays toward the
+    // end, so that the unused elements remain a suffix of the array.
+    var remaining = origins[...]
+    if case .defaultValue? = remaining.last { remaining.removeLast() }
+    guard case .argumentIndex(let last)? = remaining.last else { return }
+
+    // The elements after the last origin stay where they are.
+    let end =
+      elements.firstIndex(where: { $0.index.inputIndex > last.inputIndex })
+      ?? _elements.endIndex
+    var destination = end
+    for source in (firstUnused..<end).reversed() {
+      let index = _elements[source].index
+      // Drop the origins past this element's input.
+      while case .argumentIndex(let origin)? = remaining.last,
+        origin.inputIndex > index.inputIndex
+      {
+        remaining.removeLast()
+      }
+      if !isRemoved(index, by: remaining) {
+        destination -= 1
+        if destination != source {
+          _elements[destination] = _elements[source]
+        }
+      }
+    }
+    firstUnused = destination
+  }
+
+  /// Whether removing the origins at the end of `origins`, the ones for the
+  /// same input as `index` or earlier ones, removes the element at `index`.
+  private func isRemoved(
+    _ index: Index, by origins: ArraySlice<InputOrigin.Element>
+  ) -> Bool {
+    for case .argumentIndex(let origin) in origins.reversed() {
+      guard origin.inputIndex == index.inputIndex else { return false }
+      // Removing an input removes its parts, and removing a part removes the
+      // whole but not the other parts.
+      if origin.subIndex == .complete || index.subIndex == .complete
+        || origin == index
+      {
+        return true
+      }
+    }
+    return false
   }
 
   /// Removes the element(s) at the given position.
@@ -695,32 +742,58 @@ extension SplitArguments {
   init(arguments: [String]) throws {
     self.init(originalInput: arguments)
 
-    var position = 0
-    var args = arguments[...]
-    argLoop: while let arg = args.popFirst() {
-      defer {
-        position += 1
+    _elements.reserveCapacity(arguments.count)
+    var foundTerminator = false
+    for (position, arg) in arguments.enumerated() {
+      let index = Index(inputIndex: InputIndex(rawValue: position))
+      // Everything after a terminator is a value, as is anything that doesn't
+      // start with a dash.
+      if foundTerminator || arg.utf8.first != UInt8(ascii: "-") {
+        _elements.append(.value(arg, index: index))
+      } else if let option = ParsedArgument(simpleLongOption: arg) {
+        _elements.append(.option(option, index: index))
+      } else {
+        let parsedElements = try parseIndividualArg(arg, at: position)
+        _elements.append(contentsOf: parsedElements)
+        foundTerminator = parsedElements.first?.isTerminator ?? false
       }
-
-      let parsedElements = try parseIndividualArg(arg, at: position)
-      _elements.append(contentsOf: parsedElements)
-      if parsedElements.first?.isTerminator ?? false {
-        break
-      }
-    }
-
-    for arg in args {
-      let i = Index(inputIndex: InputIndex(rawValue: position))
-      _elements.append(.value(arg, index: i))
-      position += 1
     }
   }
 }
 
 extension ParsedArgument {
-  fileprivate init(longArgRemainder remainder: Substring) throws {
-    try self.init(
-      longArgRemainder: remainder, makeName: { Name.long(String($0)) })
+  /// Creates an argument from input like `--name` or `--name=value`, or
+  /// returns `nil` for any other input and any whose name isn't ASCII.
+  ///
+  /// Comparing bytes avoids finding where each character ends. A character can
+  /// only span more than one byte if one of them is a carriage return or isn't
+  /// ASCII, and only the characters of the name, and the one after the equals
+  /// sign, can change how the input is divided.
+  fileprivate init?(simpleLongOption arg: String) {
+    let bytes = arg.utf8
+    guard
+      let start = bytes.index(
+        bytes.startIndex, offsetBy: 2, limitedBy: bytes.endIndex),
+      start != bytes.endIndex,
+      bytes[bytes.index(after: bytes.startIndex)] == UInt8(ascii: "-"),
+      bytes[start] != UInt8(ascii: "-")
+    else { return nil }
+
+    var end = start
+    while end != bytes.endIndex, bytes[end] != UInt8(ascii: "=") {
+      let byte = bytes[end]
+      guard byte < 0x80, byte != UInt8(ascii: "\r") else { return nil }
+      bytes.formIndex(after: &end)
+    }
+    let name = Name.long(String(arg[start..<end]))
+    guard end != bytes.endIndex else {
+      self = .name(name)
+      return
+    }
+    let valueStart = bytes.index(after: end)
+    guard valueStart == bytes.endIndex || bytes[valueStart] < 0x80
+    else { return nil }
+    self = .nameWithValue(name, String(arg[valueStart...]))
   }
 
   fileprivate init(

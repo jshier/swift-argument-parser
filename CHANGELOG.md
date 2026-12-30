@@ -9,17 +9,20 @@ Add new items at the end of the relevant section under **Unreleased**.
 ### Additions
 
 - `CommandConfiguration` now accepts a `helpBanner`, a string printed verbatim above the overview on a command's help screen and inherited by its subcommands unless they provide their own banner or the empty string.
-- A `Foundation` package trait, enabled by default. Packages that depend on `ArgumentParser` with `traits: []` get a library that doesn't import Foundation, and describes errors by their `CustomStringConvertible` descriptions only, ignoring `LocalizedError`.
-- An `ArgumentParserMacros` library with a `@DirectParsing` macro, behind a `Macros` package trait that's off by default. A command or option group with the macro is parsed by code made for its properties, instead of by reflection and decoding. What it parses, its messages, and its help are the same.
+- The new `ArgumentParserMacros` library has a `@DirectParsing` macro for commands and option groups, which generates the code that finds and sets their properties instead of reflecting and decoding them, and reads the names of options and flags at compile time so that only the ones in the input need their definitions. It needs Swift 6.1 and the package's `Macros` trait; without the trait, packages don't fetch swift-syntax.
+- A `Foundation` package trait, disabled by default with Swift 6.1 and later. Without it `ArgumentParser` doesn't import Foundation, which shortens every launch of a tool that doesn't use Foundation itself, and errors are described by their `CustomStringConvertible` descriptions, ignoring `LocalizedError`. Depend on the package with `traits: ["Foundation"]` for those.
 
 ### Changes
 
-- ASCII property names now become option names by comparing bytes, without looking up Unicode properties for each character.
 - Parsing a command now builds its arguments once instead of twice, initializing and reflecting the command half as often.
 - The check for `--generate-completion-script` now builds its parsers only when an argument starts with that flag, instead of on every parse.
+- ASCII property names now become option names by comparing bytes, without looking up Unicode properties for each character.
+- The time to parse many values for an array option or argument now grows with their number instead of its square.
+- Each parse now makes the arguments of a command or subcommand at most once, and only for the subcommands it needs.
+- Default value descriptions, lists of possible values, and completions are now computed when help or completions are shown, instead of on every parse.
+- Naming commands, reading configurations, and describing errors now do less work, most noticeably the first time a program parses its arguments.
+- Completion scripts and other descriptions of a whole tool are now generated in less than half the time, making each option group once instead of once for every subcommand that has it.
 - The JSON for `--experimental-dump-help` no longer comes from Foundation's `JSONEncoder`. The output is the same.
-- Descriptions of default values, possible values, and completions are now made only when they're shown.
-- Refusing a command line and rendering help no longer build the command's arguments several times, and wrapping, indenting, and escaping ASCII text work on its bytes.
 
 ---
 

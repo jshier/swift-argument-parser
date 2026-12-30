@@ -22,8 +22,21 @@ struct DecodedArguments {
     type as? ParsableCommand.Type
   }
 
-  var command: ParsableCommand? {
-    value as? ParsableCommand
+  /// The value, if it was decoded as a command rather than as an option group.
+  ///
+  /// This is kept because casting the value looks up its type's conformance,
+  /// which the runtime has to search for the first time.
+  private(set) var command: ParsableCommand?
+
+  init(type: ParsableArguments.Type, value: ParsableArguments) {
+    self.type = type
+    self.value = value
+  }
+
+  init(type: ParsableCommand.Type, command: ParsableCommand) {
+    self.type = type
+    self.value = command
+    self.command = command
   }
 }
 
@@ -35,9 +48,12 @@ final class ArgumentDecoder: Decoder {
     self.usedOrigins = InputOrigin()
   }
 
-  let values: ParsedValues
+  private var values: ParsedValues
   var usedOrigins: InputOrigin
   var nextCommandIndex = 0
+
+  /// Reads the initial values of properties without a parsed one.
+  private(set) lazy var initialValues = ArgumentSetContext()
   var previouslyDecoded: [DecodedArguments] = []
 
   var codingPath: [CodingKey] = []
@@ -46,8 +62,8 @@ final class ArgumentDecoder: Decoder {
 
   func container<K>(keyedBy type: K.Type) throws -> KeyedDecodingContainer<K>
   where K: CodingKey {
-    let container = ParsedArgumentsContainer(
-      for: self, keyType: K.self, codingPath: codingPath)
+    let container = ParsedArgumentsContainer<K>(
+      for: self)
     return KeyedDecodingContainer(container)
   }
 
@@ -61,17 +77,19 @@ final class ArgumentDecoder: Decoder {
 }
 
 extension ArgumentDecoder {
+  /// Returns the instance of the given type that was decoded before, if any.
+  func previousValue<T>(_ type: T.Type) -> T? {
+    previouslyDecoded.first(where: { type == $0.type })?.value as? T
+  }
+
+  func saveValue<T: ParsableArguments>(_ value: T, type: T.Type = T.self) {
+    previouslyDecoded.append(DecodedArguments(type: type, value: value))
+  }
+
   func element(forKey key: InputKey) -> ParsedValues.Element? {
     guard let element = values.element(forKey: key) else { return nil }
     usedOrigins.formUnion(element.inputOrigin)
     return element
-  }
-
-  /// The value of an option group or parent command that was decoded before.
-  func previousValue<T: ParsableArguments>(_ type: T.Type) -> T? {
-    // swift-format-ignore: NeverForceUnwrap
-    // The value is of the type it was saved with.
-    previouslyDecoded.first(where: { type == $0.type }).map { $0.value as! T }
   }
 }
 
@@ -86,22 +104,60 @@ extension ArgumentDecoder {
 
 final class ParsedArgumentsContainer<K>: KeyedDecodingContainerProtocol
 where K: CodingKey {
-  var codingPath: [CodingKey]
-
   let decoder: ArgumentDecoder
 
-  init(for decoder: ArgumentDecoder, keyType: K.Type, codingPath: [CodingKey]) {
-    self.codingPath = codingPath
+  /// The decoder of the value whose properties these are; `nil` for a command.
+  private let parentPath: [CodingKey]
+  private let parentKey: CodingKey?
+
+  /// The strings of `codingPath`, which are the path of every key here.
+  private let path: [String]
+
+  var codingPath: [CodingKey] {
+    parentKey.map { parentPath + [$0] } ?? parentPath
+  }
+
+  /// The decoder given to the last value, to be used again for the next one.
+  private var valueDecoder: SingleValueDecoder?
+
+  init(
+    for decoder: ArgumentDecoder, parentPath: [CodingKey] = [],
+    parentKey: CodingKey? = nil, path: [String] = []
+  ) {
     self.decoder = decoder
+    self.parentPath = parentPath
+    self.parentKey = parentKey
+    self.path = path
   }
 
   var allKeys: [K] {
     fatalError()
   }
 
-  fileprivate func element(forKey key: K) -> ParsedValues.Element? {
-    let k = InputKey(codingKey: key, path: codingPath)
-    return decoder.element(forKey: k)
+  private func inputKey(for key: K) -> InputKey {
+    InputKey(codingKey: key, path: path)
+  }
+
+  private func element(forKey key: K) -> ParsedValues.Element? {
+    decoder.element(forKey: inputKey(for: key))
+  }
+
+  /// Returns a decoder for the value of the given key.
+  private func valueDecoder(
+    forKey key: K, _ inputKey: InputKey, _ parsedElement: ParsedValues.Element?
+  ) -> SingleValueDecoder {
+    // A value that kept its decoder keeps it to itself.
+    if isKnownUniquelyReferenced(&self.valueDecoder), let valueDecoder {
+      valueDecoder.codingKey = key
+      valueDecoder.key = inputKey
+      valueDecoder.parsedElement = parsedElement
+      return valueDecoder
+    }
+    let valueDecoder = SingleValueDecoder(
+      underlying: decoder, parentPath: codingPath, codingKey: key,
+      key: inputKey, parsedElement: parsedElement)
+    self.valueDecoder = valueDecoder
+    return valueDecoder
   }
 
   func contains(_ key: K) -> Bool {
@@ -113,7 +169,8 @@ where K: CodingKey {
   }
 
   func decode<T>(_ type: T.Type, forKey key: K) throws -> T where T: Decodable {
-    let parsedElement = element(forKey: key)
+    let inputKey = inputKey(for: key)
+    let parsedElement = decoder.element(forKey: inputKey)
     if let parsedElement = parsedElement,
       parsedElement.inputOrigin.isDefaultValue,
       let rawValue = parsedElement.value
@@ -124,30 +181,23 @@ where K: CodingKey {
       }
       return value
     }
-    let subDecoder = SingleValueDecoder(
-      userInfo: decoder.userInfo, underlying: decoder,
-      codingPath: codingPath + [key],
-      key: InputKey(codingKey: key, path: codingPath),
-      parsedElement: parsedElement)
-    return try type.init(from: subDecoder)
+    return try type.init(
+      from: valueDecoder(forKey: key, inputKey, parsedElement))
   }
 
   func decodeIfPresent<T>(
     _ type: T.Type, forKey key: KeyedDecodingContainer<K>.Key
   ) throws -> T? where T: Decodable {
-    let parsedElement = element(forKey: key)
+    let inputKey = inputKey(for: key)
+    let parsedElement = decoder.element(forKey: inputKey)
     if let parsedElement = parsedElement,
       parsedElement.inputOrigin.isDefaultValue
     {
       return parsedElement.value as? T
     }
-    let subDecoder = SingleValueDecoder(
-      userInfo: decoder.userInfo, underlying: decoder,
-      codingPath: codingPath + [key],
-      key: InputKey(codingKey: key, path: codingPath),
-      parsedElement: parsedElement)
     do {
-      return try type.init(from: subDecoder)
+      return try type.init(
+        from: valueDecoder(forKey: key, inputKey, parsedElement))
     } catch let error as ParserError {
       if case .noValue = error {
         return nil
@@ -177,18 +227,56 @@ where K: CodingKey {
   }
 }
 
-struct SingleValueDecoder: Decoder {
-  var userInfo: [CodingUserInfoKey: Any]
-  var underlying: ArgumentDecoder
-  var codingPath: [CodingKey]
-  var key: InputKey
-  var parsedElement: ParsedValues.Element?
+/// The coding key of a property that's known only by its name.
+private struct PropertyCodingKey: CodingKey {
+  var stringValue: String
+  var intValue: Int? { nil }
+
+  init(stringValue: String) { self.stringValue = stringValue }
+  init?(intValue: Int) { nil }
+}
+
+/// The decoder given to each property.
+///
+/// A class, so that passing it as a `Decoder` doesn't allocate each time.
+final class SingleValueDecoder: Decoder {
+  let underlying: ArgumentDecoder
+  private let parentPath: [CodingKey]
+  fileprivate var codingKey: CodingKey
+  fileprivate(set) var key: InputKey
+  fileprivate(set) var parsedElement: ParsedValues.Element?
+
+  var userInfo: [CodingUserInfoKey: Any] { underlying.userInfo }
+
+  var codingPath: [CodingKey] { parentPath + [codingKey] }
+
+  fileprivate init(
+    underlying: ArgumentDecoder, parentPath: [CodingKey],
+    codingKey: CodingKey, key: InputKey, parsedElement: ParsedValues.Element?
+  ) {
+    self.underlying = underlying
+    self.parentPath = parentPath
+    self.codingKey = codingKey
+    self.key = key
+    self.parsedElement = parsedElement
+  }
+
+  /// Creates a decoder for the property with the given key.
+  convenience init(underlying: ArgumentDecoder, key: InputKey) {
+    self.init(
+      underlying: underlying,
+      parentPath: key.path.map { PropertyCodingKey(stringValue: $0) },
+      codingKey: PropertyCodingKey(stringValue: key.name),
+      key: key,
+      parsedElement: underlying.element(forKey: key))
+  }
 
   func container<K>(keyedBy type: K.Type) throws -> KeyedDecodingContainer<K>
   where K: CodingKey {
     KeyedDecodingContainer(
-      ParsedArgumentsContainer(
-        for: underlying, keyType: type, codingPath: codingPath))
+      ParsedArgumentsContainer<K>(
+        for: underlying, parentPath: parentPath, parentKey: codingKey,
+        path: key.fullPath))
   }
 
   func unkeyedContainer() throws -> UnkeyedDecodingContainer {
@@ -210,22 +298,6 @@ struct SingleValueDecoder: Decoder {
   func singleValueContainer() throws -> SingleValueDecodingContainer {
     SingleValueContainer(
       underlying: self, codingPath: codingPath, parsedElement: parsedElement)
-  }
-
-  func previousValue<T>(_ type: T.Type) throws -> T {
-    guard
-      let previous = underlying.previouslyDecoded.first(where: {
-        type == $0.type
-      })
-    else { throw ParserError.invalidState }
-    // swift-format-ignore: NeverForceUnwrap
-    // We know the type is correct because we check it above.
-    return previous.value as! T
-  }
-
-  func saveValue<T: ParsableArguments>(_ value: T, type: T.Type = T.self) {
-    underlying.previouslyDecoded.append(
-      DecodedArguments(type: type, value: value))
   }
 
   struct SingleValueContainer: SingleValueDecodingContainer {

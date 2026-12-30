@@ -1,0 +1,17 @@
+#!/bin/bash
+# launch-cost PROBE...: what the first call in a process costs, and the second,
+# for each case of each launch-probe binary given: the fewest instructions and
+# the least time over 40 processes, the binaries taking turns.
+set -euo pipefail
+[ $# -gt 0 ] || { echo "usage: $0 PROBE..." >&2; exit 2; }
+printf 'case\tprobe\tfirst instructions\tfirst us\tsecond instructions\tsecond us\n'
+for name in $("$1"); do
+  for _ in $(seq 40); do
+    n=0
+    for probe in "$@"; do n=$((n + 1)); echo "$n $("$probe" "$name")"; done
+  done | awk -v name="$name" '
+    { for (i = 2; i <= 5; i++) if (!(($1, i) in least) || $i < least[$1, i]) least[$1, i] = $i
+      if ($1 > count) count = $1 }
+    END { for (n = 1; n <= count; n++) printf "%s\t%d\t%d\t%.1f\t%d\t%.1f\n", name, n,
+      least[n, 2], least[n, 3] / 1000, least[n, 4], least[n, 5] / 1000 }'
+done

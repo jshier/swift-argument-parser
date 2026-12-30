@@ -14,13 +14,13 @@ import SwiftCompilerPlugin
 import SwiftSyntaxMacros
 
 @main
-struct Plugin: CompilerPlugin {
+struct ArgumentParserMacrosPlugin: CompilerPlugin {
   let providingMacros: [any Macro.Type] = [DirectParsingMacro.self]
 }
 #else
-// Without the `Macros` trait, there's no swift-syntax to build this with.
+// Without the `Macros` trait, this target is built but does nothing.
 @main
-struct Plugin {
+struct ArgumentParserMacrosPlugin {
   static func main() {}
 }
 #endif

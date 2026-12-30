@@ -61,8 +61,8 @@ struct PositionalArgumentsValidator: ParsableArgumentsValidator {
     {
       // swift-format-ignore: NeverForceUnwrap
       return Error(
-        repeatedPositionalArgument: first.help.keys.first!.name,
-        positionalArgumentFollowingRepeated: second.help.keys.first!.name)
+        repeatedPositionalArgument: first.help.key.name,
+        positionalArgumentFollowingRepeated: second.help.key.name)
     }
 
     guard
@@ -86,10 +86,9 @@ struct PositionalArgumentsValidator: ParsableArgumentsValidator {
       positionalFollowingRepeated.firstPositionalArgument!
     // swift-format-ignore: NeverForceUnwrap
     return Error(
-      repeatedPositionalArgument: firstRepeatedPositionalArgument.help.keys
-        .first!.name,
+      repeatedPositionalArgument: firstRepeatedPositionalArgument.help.key.name,
       positionalArgumentFollowingRepeated: positionalFollowingRepeatedArgument
-        .help.keys.first!.name)
+        .help.key.name)
   }
 }
 

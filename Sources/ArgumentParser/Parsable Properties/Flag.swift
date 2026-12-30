@@ -70,6 +70,7 @@
 ///     Error: Missing one of: '--add', '--multiply'
 @propertyWrapper
 public struct Flag<Value>: Decodable, ParsedWrapper {
+  @usableFromInline
   internal var _parsedValue: Parsed<Value>
 
   internal init(_parsedValue: Parsed<Value>) {
@@ -223,8 +224,8 @@ extension Flag where Value == Bool? {
     help: ArgumentHelp? = nil
   ) {
     self.init(
-      _parsedValue: .init(initial: .some(nil)) { key in
-        .flag(
+      _parsedValue: .init { key, set in
+        set.appendFlag(
           key: key,
           name: name,
           default: nil,
@@ -281,8 +282,9 @@ extension Flag where Value == Bool {
     help: ArgumentHelp? = nil
   ) {
     self.init(
-      _parsedValue: .init(initial: initial) { key in
-        .flag(key: key, name: name, default: initial, help: help)
+      _parsedValue: .init { key, set in
+        if set.takesInitialValue(initial) { return }
+        set.appendFlag(key: key, name: name, default: initial, help: help)
       })
   }
 
@@ -315,8 +317,8 @@ extension Flag where Value == Bool {
     help: ArgumentHelp?
   ) {
     self.init(
-      _parsedValue: .init(initial: initial) { key in
-        .flag(
+      _parsedValue: .init { key, set in
+        set.appendFlag(
           key: key,
           name: name,
           default: initial,
@@ -405,8 +407,8 @@ extension Flag where Value == Int {
     help: ArgumentHelp? = nil
   ) {
     self.init(
-      _parsedValue: .init(initial: 0) { key in
-        .counter(key: key, name: name, help: help)
+      _parsedValue: .init { key, set in
+        set.appendCounter(key: key, name: name, help: help)
       })
   }
 }
@@ -423,58 +425,54 @@ extension Flag where Value: EnumerableFlag {
     help: ArgumentHelp?
   ) {
     self.init(
-      _parsedValue: .init(initial: initial) { key in
+      _parsedValue: .init { key, set in
         // Create a string representation of the default value. Since this is a
         // flag, the default value to show to the user is the `--value-name`
         // flag that a user would provide on the command line, not a Swift value.
-        let defaultValueFlag = initial.flatMap { value -> String? in
-          let defaultKey = InputKey(
-            name: String(describing: value), parent: key)
-          let defaultNames = Value.name(for: value).makeNames(defaultKey)
-          return defaultNames.first?.synopsisString
+        let defaultValue = initial.map { value in
+          ArgumentDefinition.Help.DefaultValue.deferred {
+            let defaultKey = InputKey(
+              name: String(describing: value), parent: key)
+            let defaultNames = Value.name(for: value).makeNames(defaultKey)
+            return defaultNames.first?.synopsisString
+          }
         }
 
-        let caseHelps = Value.allCases.map { Value.help(for: $0) }
-        let hasCustomCaseHelp = caseHelps.contains(where: { $0 != nil })
+        let hasCustomCaseHelp = Value.allCases.contains(where: {
+          Value.help(for: $0) != nil
+        })
 
-        let args = Value.allCases.enumerated().map {
-          (i, value) -> ArgumentDefinition in
-          let caseKey = InputKey(name: String(describing: value), parent: key)
+        for value in Value.allCases {
+          let caseKey = InputKey(
+            name: String(describing: value), path: key.fullPath)
           let name = Value.name(for: value)
 
-          let helpForCase = caseHelps[i] ?? help
-          var defaultValueString: String? = nil
-          if hasCustomCaseHelp {
-            if value == initial {
-              defaultValueString = defaultValueFlag
-            }
-          } else {
-            defaultValueString = defaultValueFlag
-          }
+          let helpForCase = Value.help(for: value) ?? help
+          // Only the default case shows the default if each has its own help.
+          let showsDefault = !hasCustomCaseHelp || value == initial
 
           let help = ArgumentDefinition.Help(
-            allValueStrings: [],
             options: initial != nil ? .isOptional : [],
             help: helpForCase,
-            defaultValue: defaultValueString,
+            defaultValue: showsDefault ? defaultValue : nil,
             key: key,
             isComposite: !hasCustomCaseHelp)
 
-          return ArgumentDefinition.flag(
-            name: name,
-            key: key,
-            caseKey: caseKey,
-            help: help,
-            parsingStrategy: .default,
-            initialValue: initial,
-            update: .nullary({ (origin, name, values) in
-              try ArgumentSet.updateFlag(
-                key: key, value: value, origin: origin, values: &values,
-                exclusivity: exclusivity)
-            })
-          )
+          set.append(
+            ArgumentDefinition.flag(
+              name: name,
+              key: key,
+              caseKey: caseKey,
+              help: help,
+              parsingStrategy: .default,
+              initialValue: initial,
+              update: .nullary({ (origin, name, values) in
+                try ArgumentSet.updateFlag(
+                  key: key, value: value, origin: origin, values: &values,
+                  exclusivity: exclusivity)
+              })
+            ))
         }
-        return ArgumentSet(args)
       })
   }
 
@@ -547,35 +545,34 @@ extension Flag {
     help: ArgumentHelp? = nil
   ) where Value == Element?, Element: EnumerableFlag {
     self.init(
-      _parsedValue: .init(initial: .some(nil)) { parentKey in
-        let caseHelps = Element.allCases.map { Element.help(for: $0) }
-        let hasCustomCaseHelp = caseHelps.contains(where: { $0 != nil })
+      _parsedValue: .init { parentKey, set in
+        let hasCustomCaseHelp = Element.allCases.contains(where: {
+          Element.help(for: $0) != nil
+        })
 
-        let args = Element.allCases.enumerated().map {
-          (i, value) -> ArgumentDefinition in
+        for value in Element.allCases {
           let caseKey = InputKey(
             name: String(describing: value), parent: parentKey)
           let name = Element.name(for: value)
-          let helpForCase = hasCustomCaseHelp ? (caseHelps[i] ?? help) : help
+          let helpForCase = Element.help(for: value) ?? help
 
           let help = ArgumentDefinition.Help(
-            allValueStrings: [],
             options: [.isOptional],
             help: helpForCase,
             defaultValue: nil,
             key: parentKey,
             isComposite: !hasCustomCaseHelp)
 
-          return ArgumentDefinition.flag(
-            name: name, key: parentKey, caseKey: caseKey, help: help,
-            parsingStrategy: .default, initialValue: nil as Element?,
-            update: .nullary({ (origin, name, values) in
-              try ArgumentSet.updateFlag(
-                key: parentKey, value: value, origin: origin, values: &values,
-                exclusivity: exclusivity)
-            }))
+          set.append(
+            ArgumentDefinition.flag(
+              name: name, key: parentKey, caseKey: caseKey, help: help,
+              parsingStrategy: .default, initialValue: nil as Element?,
+              update: .nullary({ (origin, name, values) in
+                try ArgumentSet.updateFlag(
+                  key: parentKey, value: value, origin: origin, values: &values,
+                  exclusivity: exclusivity)
+              })))
         }
-        return ArgumentSet(args)
       })
   }
 
@@ -587,36 +584,35 @@ extension Flag {
     help: ArgumentHelp? = nil
   ) where Value == [Element], Element: EnumerableFlag {
     self.init(
-      _parsedValue: .init(initial: initial) { parentKey in
-        let caseHelps = Element.allCases.map { Element.help(for: $0) }
-        let hasCustomCaseHelp = caseHelps.contains(where: { $0 != nil })
+      _parsedValue: .init { parentKey, set in
+        let hasCustomCaseHelp = Element.allCases.contains(where: {
+          Element.help(for: $0) != nil
+        })
 
-        let args = Element.allCases.enumerated().map {
-          (i, value) -> ArgumentDefinition in
+        for value in Element.allCases {
           let caseKey = InputKey(
             name: String(describing: value), parent: parentKey)
           let name = Element.name(for: value)
-          let helpForCase = hasCustomCaseHelp ? (caseHelps[i] ?? help) : help
+          let helpForCase = Element.help(for: value) ?? help
           let help = ArgumentDefinition.Help(
-            allValueStrings: [],
             options: [.isOptional],
             help: helpForCase,
             defaultValue: nil,
             key: parentKey,
             isComposite: !hasCustomCaseHelp)
 
-          return ArgumentDefinition.flag(
-            name: name, key: parentKey, caseKey: caseKey, help: help,
-            parsingStrategy: .default, initialValue: initial,
-            update: .nullary({ (origin, name, values) in
-              values.update(
-                forKey: parentKey, inputOrigin: origin, initial: [Element](),
-                closure: {
-                  $0.append(value)
-                })
-            }))
+          set.append(
+            ArgumentDefinition.flag(
+              name: name, key: parentKey, caseKey: caseKey, help: help,
+              parsingStrategy: .default, initialValue: initial,
+              update: .nullary({ (origin, name, values) in
+                values.update(
+                  forKey: parentKey, inputOrigin: origin, initial: [Element](),
+                  closure: {
+                    $0.append(value)
+                  })
+              })))
         }
-        return ArgumentSet(args)
       })
   }
 
@@ -667,11 +663,7 @@ extension ArgumentDefinition {
   ) -> ArgumentDefinition {
     ArgumentDefinition(
       kind: .name(key: caseKey, specification: name), help: help,
-      completion: .default, parsingStrategy: parsingStrategy, update: update,
-      initial: { origin, values in
-        if let initial = initialValue {
-          values.set(initial, forKey: key, inputOrigin: origin)
-        }
-      })
+      completion: nil, parsingStrategy: parsingStrategy, update: update,
+      initial: initialValue.map { .value($0) } ?? .unset)
   }
 }

@@ -111,7 +111,16 @@ public struct NameSpecification: ExpressibleByArrayLiteral {
   var elements: [Element]
 
   public init<S>(_ sequence: S) where S: Sequence, Element == S.Element {
-    self.elements = sequence.uniquing()
+    // There are only ever a few, so comparing them is quicker than hashing.
+    var elements: [Element] = []
+    for element in sequence where !elements.contains(element) {
+      elements.append(element)
+    }
+    self.elements = elements
+  }
+
+  private init(uniqueElements elements: [Element]) {
+    self.elements = elements
   }
 
   public init(arrayLiteral elements: Element...) {
@@ -192,7 +201,10 @@ extension NameSpecification {
   ///
   /// For example, a property named `allowLongNames` would be converted to the
   /// label `--allow-long-names`.
-  public static var long: NameSpecification { [.long] }
+  public static var long: NameSpecification { onlyLong }
+
+  /// The default of nearly every option and flag, made once.
+  private static let onlyLong = NameSpecification(uniqueElements: [.long])
 
   /// Use the given string instead of the property's name.
   ///

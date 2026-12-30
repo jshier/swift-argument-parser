@@ -18,6 +18,7 @@ add_library(ArgumentParser
   "Parsable Types/AsyncParsableCommand.swift"
   "Parsable Types/CommandGroup.swift"
   "Parsable Types/CommandConfiguration.swift"
+  "Parsable Types/DirectProperties.swift"
   "Parsable Types/EnumerableFlag.swift"
   "Parsable Types/ExpressibleByArgument.swift"
   "Parsable Types/ParsableArguments.swift"
@@ -26,8 +27,8 @@ add_library(ArgumentParser
   Parsing/ArgumentDecoder.swift
   Parsing/ArgumentDefinition.swift
   Parsing/ArgumentSet.swift
+  Parsing/ArgumentSetContext.swift
   Parsing/CommandParser.swift
-  Parsing/DirectParsing.swift
   Parsing/InputKey.swift
   Parsing/InputOrigin.swift
   Parsing/Name.swift
@@ -54,7 +55,6 @@ add_library(ArgumentParser
 
   Validators/AsyncCompletionsValidator.swift
   Validators/CodingKeyValidator.swift
-  Validators/DirectParsingValidator.swift
   Validators/NonsenseFlagsValidator.swift
   Validators/ParsableArgumentsValidation.swift
   Validators/PositionalArgumentsValidator.swift

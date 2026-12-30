@@ -45,6 +45,7 @@
 public struct Argument<Value>:
   Decodable, ParsedWrapper
 {
+  @usableFromInline
   internal var _parsedValue: Parsed<Value>
 
   internal init(_parsedValue: Parsed<Value>) {
@@ -334,7 +335,7 @@ extension Argument where Value: ExpressibleByArgument {
     completion: CompletionKind? = nil
   ) {
     self.init(
-      _parsedValue: .init(initial: wrappedValue) { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           container: Bare<Value>.self,
           key: key,
@@ -344,7 +345,7 @@ extension Argument where Value: ExpressibleByArgument {
           initial: wrappedValue,
           completion: completion)
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 
@@ -364,7 +365,7 @@ extension Argument where Value: ExpressibleByArgument {
     completion: CompletionKind? = nil
   ) {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           container: Bare<Value>.self,
           key: key,
@@ -374,7 +375,7 @@ extension Argument where Value: ExpressibleByArgument {
           initial: nil,
           completion: completion)
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 }
@@ -406,7 +407,7 @@ extension Argument {
     transform: @Sendable @escaping (String) throws -> Value
   ) {
     self.init(
-      _parsedValue: .init(initial: wrappedValue) { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           container: Bare<Value>.self,
           key: key,
@@ -417,7 +418,7 @@ extension Argument {
           initial: wrappedValue,
           completion: completion)
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 
@@ -442,7 +443,7 @@ extension Argument {
     transform: @Sendable @escaping (String) throws -> Value
   ) {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           container: Bare<Value>.self,
           key: key,
@@ -453,7 +454,7 @@ extension Argument {
           initial: nil,
           completion: completion)
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 }
@@ -475,7 +476,7 @@ extension Argument {
     completion: CompletionKind? = nil
   ) where T: ExpressibleByArgument, Value == T? {
     self.init(
-      _parsedValue: .init(initial: .some(nil)) { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           container: Optional<T>.self,
           key: key,
@@ -485,7 +486,7 @@ extension Argument {
           initial: nil,
           completion: completion)
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 
@@ -502,7 +503,7 @@ extension Argument {
     completion: CompletionKind? = nil
   ) where T: ExpressibleByArgument, Value == T? {
     self.init(
-      _parsedValue: .init(initial: .some(_wrappedValue)) { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           container: Optional<T>.self,
           key: key,
@@ -512,7 +513,7 @@ extension Argument {
           initial: _wrappedValue,
           completion: completion)
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 
@@ -529,7 +530,7 @@ extension Argument {
     completion: CompletionKind? = nil
   ) where T: ExpressibleByArgument, Value == T? {
     self.init(
-      _parsedValue: .init(initial: .some(nil)) { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           container: Optional<T>.self,
           key: key,
@@ -539,7 +540,7 @@ extension Argument {
           initial: nil,
           completion: completion)
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 }
@@ -565,7 +566,7 @@ extension Argument {
     transform: @Sendable @escaping (String) throws -> T
   ) where Value == T? {
     self.init(
-      _parsedValue: .init(initial: .some(nil)) { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           container: Optional<T>.self,
           key: key,
@@ -576,7 +577,7 @@ extension Argument {
           initial: nil,
           completion: completion)
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 
@@ -595,7 +596,7 @@ extension Argument {
     transform: @Sendable @escaping (String) throws -> T
   ) where Value == T? {
     self.init(
-      _parsedValue: .init(initial: .some(_wrappedValue)) { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           container: Optional<T>.self,
           key: key,
@@ -606,7 +607,7 @@ extension Argument {
           initial: _wrappedValue,
           completion: completion)
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 
@@ -627,7 +628,7 @@ extension Argument {
     transform: @Sendable @escaping (String) throws -> T
   ) where Value == T? {
     self.init(
-      _parsedValue: .init(initial: .some(nil)) { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           container: Optional<T>.self,
           key: key,
@@ -638,7 +639,7 @@ extension Argument {
           initial: nil,
           completion: completion)
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 }
@@ -660,7 +661,7 @@ extension Argument {
     completion: CompletionKind? = nil
   ) where T: ExpressibleByArgument, Value == [T] {
     self.init(
-      _parsedValue: .init(initial: wrappedValue) { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           container: Array<T>.self,
           key: key,
@@ -670,7 +671,7 @@ extension Argument {
           initial: wrappedValue,
           completion: completion)
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 
@@ -695,7 +696,7 @@ extension Argument {
     completion: CompletionKind? = nil
   ) where T: ExpressibleByArgument, Value == [T] {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           container: Array<T>.self,
           key: key,
@@ -705,7 +706,7 @@ extension Argument {
           initial: nil,
           completion: completion)
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 }
@@ -732,7 +733,7 @@ extension Argument {
     transform: @Sendable @escaping (String) throws -> T
   ) where Value == [T] {
     self.init(
-      _parsedValue: .init(initial: wrappedValue) { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           container: Array<T>.self,
           key: key,
@@ -743,7 +744,7 @@ extension Argument {
           initial: wrappedValue,
           completion: completion)
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 
@@ -772,7 +773,7 @@ extension Argument {
     transform: @Sendable @escaping (String) throws -> T
   ) where Value == [T] {
     self.init(
-      _parsedValue: .init { key in
+      _parsedValue: .init { key, set in
         let arg = ArgumentDefinition(
           container: Array<T>.self,
           key: key,
@@ -783,7 +784,7 @@ extension Argument {
           initial: nil,
           completion: completion)
 
-        return ArgumentSet(arg)
+        set.append(arg)
       })
   }
 }

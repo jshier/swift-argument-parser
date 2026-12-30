@@ -28,7 +28,17 @@ struct ArgumentDefinition {
     case optionalUnary(nullaryHandler: Nullary, unaryHandler: Unary)
   }
 
-  typealias Initial = (InputOrigin, inout ParsedValues) throws -> Void
+  /// The value an argument has before any input is parsed.
+  enum Initial {
+    /// The argument has no element among the parsed values until it's given.
+    case unset
+
+    /// The argument starts with this value, `nil` if it's required.
+    ///
+    /// `isPropertyDefault` marks a value that the property already has, which
+    /// is never decoded.
+    case value(Any?, isPropertyDefault: Bool = false)
+  }
 
   enum Kind {
     /// An option or flag, with a name and an optional value.
@@ -50,39 +60,75 @@ struct ArgumentDefinition {
       static let isRepeating = Options(rawValue: 1 << 1)
     }
 
+    /// Where the description of an argument's default value comes from.
+    ///
+    /// Only help shows it, so it's made when it's read.
+    enum DefaultValue {
+      case text(String)
+
+      /// A value that's described as `String(describing:)` does.
+      case describing(Any)
+
+      case deferred(() -> String?)
+
+      /// An argument's initial value, which its container describes.
+      case initial(
+        Any, any ArgumentDefinitionContainerExpressibleByArgument.Type)
+    }
+
     var options: Options
-    var keys: [InputKey]
+    var key: InputKey
     var isComposite: Bool
     var abstract: String
     var valueName: String
     var visibility: ArgumentVisibility
     var parentTitle: String
 
-    // Describing values takes much longer than anything else here, so these are
-    // only made when they're shown.
-    private var makeDefaultValue: () -> String?
-    private var makeAllValueStrings: () -> [String]
-    private var makeDiscussion: () -> ArgumentDiscussion?
+    /// The type of the argument's values, if it can describe them.
+    var valueType: (any ExpressibleByArgument.Type)?
 
-    var defaultValue: String? { makeDefaultValue() }
-    var allValueStrings: [String] { makeAllValueStrings() }
-    var discussion: ArgumentDiscussion? { makeDiscussion() }
+    private var defaultValueSource: DefaultValue?
+    private var discussionText: String?
+    private var discussionType: (any ExpressibleByArgument.Type)?
+
+    // Every parse makes these definitions, and only help reads the rest, so
+    // it's computed from the types and values above.
+
+    var defaultValue: String? {
+      switch defaultValueSource {
+      case nil: return nil
+      case .text(let text): return text
+      case .describing(let value): return String(describing: value)
+      case .deferred(let description): return description()
+      case .initial(let value, let container):
+        return container.defaultValueDescription(erased: value)
+      }
+    }
+
+    var allValueStrings: [String] {
+      valueType?.allValueStrings ?? []
+    }
+
+    var discussion: ArgumentDiscussion? {
+      ArgumentDiscussion(discussionText, discussionType)
+    }
 
     init(
-      allValueStrings: @escaping @autoclosure () -> [String],
       options: Options,
       help: ArgumentHelp?,
-      defaultValue: @escaping @autoclosure () -> String?,
+      defaultValue: DefaultValue? = nil,
+      valueType: (any ExpressibleByArgument.Type)? = nil,
       key: InputKey,
       isComposite: Bool
     ) {
       self.options = options
-      self.makeDefaultValue = defaultValue
-      self.keys = [key]
-      self.makeAllValueStrings = allValueStrings
+      self.defaultValueSource = defaultValue
+      self.key = key
+      self.valueType = valueType
       self.isComposite = isComposite
       self.abstract = help?.abstract ?? ""
-      self.makeDiscussion = { .init(help?.discussion, help?.argumentType) }
+      self.discussionText = help?.discussion
+      self.discussionType = help?.argumentType
       self.valueName = help?.valueName ?? ""
       self.visibility = help?.visibility ?? .default
       self.parentTitle = ""
@@ -113,11 +159,16 @@ struct ArgumentDefinition {
 
   var kind: Kind
   var help: Help
-  private var makeCompletion: () -> CompletionKind
-  var completion: CompletionKind { makeCompletion() }
   var parsingStrategy: ParsingStrategy
   var update: Update
   var initial: Initial
+
+  /// The completion the argument was declared with, if any.
+  private var declaredCompletion: CompletionKind?
+
+  var completion: CompletionKind {
+    declaredCompletion ?? help.valueType?.defaultCompletionKind ?? .default
+  }
 
   var names: [Name] {
     switch kind {
@@ -129,18 +180,17 @@ struct ArgumentDefinition {
   var valueName: String {
     help.valueName.mapEmpty {
       names.preferredName?.valueString
-        ?? help.keys.first?.name.convertedToSnakeCase(separator: "-")
-        ?? "value"
+        ?? help.key.name.convertedToSnakeCase(separator: "-")
     }
   }
 
   init(
     kind: Kind,
     help: Help,
-    completion: @escaping @autoclosure () -> CompletionKind,
+    completion: CompletionKind? = nil,
     parsingStrategy: ParsingStrategy = .default,
     update: Update,
-    initial: @escaping Initial = { _, _ in }
+    initial: Initial = .unset
   ) {
     if case (.positional, .nullary) = (kind, update) {
       preconditionFailure("Can't create a nullary positional argument.")
@@ -151,10 +201,27 @@ struct ArgumentDefinition {
 
     self.kind = kind
     self.help = help
-    self.makeCompletion = completion
+    self.declaredCompletion = completion
     self.parsingStrategy = parsingStrategy
     self.update = update
     self.initial = initial
+  }
+}
+
+extension ArgumentDefinition {
+  /// Gives the argument its initial value, attributed to `origin`.
+  func setInitialValue(
+    origin: InputOrigin, into parsedValues: inout ParsedValues
+  ) {
+    switch initial {
+    case .unset:
+      break
+    case .value(let value, let isPropertyDefault):
+      parsedValues.set(
+        value, forKey: help.key,
+        inputOrigin: isPropertyDefault
+          ? InputOrigin(element: .defaultValue) : origin)
+    }
   }
 }
 
@@ -245,21 +312,19 @@ extension ArgumentDefinition {
   ///
   /// This initializer is used for any property defined on a `ParsableArguments`
   /// type that isn't decorated with one of ArgumentParser's property wrappers.
-  init(unparsedKey: String, default defaultValue: Any?, parent: InputKey?) {
+  init(unparsedKey key: InputKey, default defaultValue: Any?) {
     self.init(
-      container: Bare<Any>.self,
-      key: InputKey(name: unparsedKey, parent: parent),
       kind: .default,
-      allValueStrings: [],
-      help: .private,
-      defaultValueDescription: nil,
-      parsingStrategy: .default,
-      parser: { (key, origin, name, valueString) in
+      help: Help(
+        options: defaultValue != nil ? .isOptional : [],
+        help: .private,
+        key: key,
+        isComposite: false),
+      update: .unary({ (origin, name, valueString, _) in
         throw ParserError.unableToParseValue(
           origin, name, valueString, forKey: key, originalError: nil)
-      },
-      initial: defaultValue,
-      completion: nil)
+      }),
+      initial: .value(defaultValue, isPropertyDefault: true))
   }
 
   init<Container>(
@@ -275,19 +340,20 @@ extension ArgumentDefinition {
       container: Container.self,
       key: key,
       kind: kind,
-      allValueStrings: Container.Contained.allValueStrings,
       help: help,
-      defaultValueDescription: Container.defaultValueDescription(initial),
+      defaultValue: initial.map { .initial($0, Container.self) },
+      valueType: Container.Contained.self,
       parsingStrategy: parsingStrategy,
-      parser: { (key, origin, name, valueString) -> Container.Contained in
+      update: { (origin, name, valueString, parsedValues) in
         guard let value = Container.Contained(argument: valueString) else {
           throw ParserError.unableToParseValue(
             origin, name, valueString, forKey: key, originalError: nil)
         }
-        return value
+        Container.update(
+          parsedValues: &parsedValues, value: value, key: key, origin: origin)
       },
       initial: initial,
-      completion: completion ?? Container.Contained.defaultCompletionKind)
+      completion: completion)
   }
 
   init<Container>(
@@ -304,17 +370,20 @@ extension ArgumentDefinition {
       container: Container.self,
       key: key,
       kind: kind,
-      allValueStrings: [],
       help: help,
-      defaultValueDescription: nil,
+      defaultValue: nil,
+      valueType: nil,
       parsingStrategy: parsingStrategy,
-      parser: { (key, origin, name, valueString) -> Container.Contained in
+      update: { (origin, name, valueString, parsedValues) in
+        let value: Container.Contained
         do {
-          return try transform(valueString)
+          value = try transform(valueString)
         } catch {
           throw ParserError.unableToParseValue(
             origin, name, valueString, forKey: key, originalError: error)
         }
+        Container.update(
+          parsedValues: &parsedValues, value: value, key: key, origin: origin)
       },
       initial: initial,
       completion: completion)
@@ -324,46 +393,28 @@ extension ArgumentDefinition {
     container: Container.Type,
     key: InputKey,
     kind: ArgumentDefinition.Kind,
-    allValueStrings: @escaping @autoclosure () -> [String],
     help: ArgumentHelp?,
-    defaultValueDescription: @escaping @autoclosure () -> String?,
+    defaultValue: Help.DefaultValue?,
+    valueType: (any ExpressibleByArgument.Type)?,
     parsingStrategy: ParsingStrategy,
-    parser:
-      @escaping (InputKey, InputOrigin, Name?, String) throws ->
-      Container.Contained,
+    update: @escaping Update.Unary,
     initial: Container.Initial?,
-    completion: @escaping @autoclosure () -> CompletionKind?
+    completion: CompletionKind?
   ) where Container: ArgumentDefinitionContainer {
     self.init(
       kind: kind,
-      help: .init(
-        allValueStrings: allValueStrings(),
+      help: Help(
         options: Container.helpOptions.union(
           initial != nil ? [.isOptional] : []),
         help: help,
-        defaultValue: defaultValueDescription(),
+        defaultValue: defaultValue,
+        valueType: valueType,
         key: key,
         isComposite: false),
-      completion: completion() ?? .default,
+      completion: completion,
       parsingStrategy: parsingStrategy,
-      update: .unary({ (origin, name, valueString, parsedValues) in
-        let value = try parser(key, origin, name, valueString)
-        Container.update(
-          parsedValues: &parsedValues,
-          value: value,
-          key: key,
-          origin: origin)
-      }),
-      initial: { origin, values in
-        let inputOrigin: InputOrigin
-        switch kind {
-        case .default:
-          inputOrigin = InputOrigin(element: .defaultValue)
-        case .named, .positional:
-          inputOrigin = origin
-        }
-        values.set(initial, forKey: key, inputOrigin: inputOrigin)
-      })
+      update: .unary(update),
+      initial: .value(initial))
   }
 }
 
@@ -384,6 +435,13 @@ protocol ArgumentDefinitionContainerExpressibleByArgument:
   ArgumentDefinitionContainer
 where Contained: ExpressibleByArgument {
   static func defaultValueDescription(_ initial: Initial?) -> String?
+}
+
+extension ArgumentDefinitionContainerExpressibleByArgument {
+  /// Describes an initial value whose type is known only at run time.
+  static func defaultValueDescription(erased initial: Any) -> String? {
+    defaultValueDescription(initial as? Initial)
+  }
 }
 
 enum Bare<T> {}

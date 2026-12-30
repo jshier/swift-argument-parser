@@ -74,11 +74,8 @@ extension ArgumentVisibility {
 }
 
 extension ArgumentDefinition {
-  internal func reducingHelpVisibility(to visibility: ArgumentVisibility)
-    -> Self
+  internal mutating func reduceHelpVisibility(to visibility: ArgumentVisibility)
   {
-    var result = self
-    result.help.visibility.reduce(to: visibility)
-    return result
+    help.visibility.reduce(to: visibility)
   }
 }

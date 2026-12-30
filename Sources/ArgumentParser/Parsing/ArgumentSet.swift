@@ -20,33 +20,26 @@
 /// another. Both of these can then be combined into a third set.
 struct ArgumentSet {
   var content: [ArgumentDefinition] = []
-  var namePositions: [Name: Int] = [:]
+
+  /// What making the definitions needs besides them, if anything.
+  var context: ArgumentSetContext?
 
   init<S: Sequence>(_ arguments: S) where S.Element == ArgumentDefinition {
     self.content = Array(arguments)
-    self.namePositions = Dictionary(
-      content.enumerated().flatMap { i, arg in
-        arg.names.map { ($0.nameToMatch, i) }
-      },
-      uniquingKeysWith: { first, _ in first })
   }
 
   init() {}
-
-  init(_ arg: ArgumentDefinition) {
-    self.init([arg])
-  }
 
   init(sets: [ArgumentSet]) {
     self.init(sets.joined())
   }
 
   mutating func append(_ arg: ArgumentDefinition) {
-    let newPosition = content.count
     content.append(arg)
-    for name in arg.names where namePositions[name.nameToMatch] == nil {
-      namePositions[name.nameToMatch] = newPosition
-    }
+  }
+
+  mutating func append(contentsOf arguments: [ArgumentDefinition]) {
+    content.append(contentsOf: arguments)
   }
 }
 
@@ -69,71 +62,59 @@ extension ArgumentSet: RandomAccessCollection {
 // MARK: Flag
 
 extension ArgumentSet {
-  /// Creates an argument set for a single Boolean flag.
-  static func flag(
+  /// Appends a definition for a single Boolean flag.
+  mutating func appendFlag(
     key: InputKey, name: NameSpecification, default initialValue: Bool?,
     help: ArgumentHelp?
-  ) -> ArgumentSet {
-    // The flag is required if initialValue is `nil`, otherwise it's optional
-    let helpOptions: ArgumentDefinition.Help.Options =
-      initialValue != nil ? .isOptional : []
-    let defaultValueString = initialValue == true ? "true" : nil
-
-    let help = ArgumentDefinition.Help(
-      allValueStrings: [],
-      options: helpOptions,
-      help: help,
-      defaultValue: defaultValueString,
-      key: key,
-      isComposite: false)
-    let arg = ArgumentDefinition(
-      kind: .name(key: key, specification: name), help: help,
-      completion: .default,
-      update: .nullary({ (origin, name, values) in
-        values.set(true, forKey: key, inputOrigin: origin)
-      }),
-      initial: { origin, values in
-        if let initialValue = initialValue {
-          values.set(initialValue, forKey: key, inputOrigin: origin)
-        }
-      })
-    return ArgumentSet(arg)
+  ) {
+    append(
+      ArgumentDefinition(
+        kind: .name(key: key, specification: name),
+        help: ArgumentDefinition.Help(
+          // The flag is required if initialValue is `nil`, otherwise it's
+          // optional
+          options: initialValue != nil ? .isOptional : [],
+          help: help,
+          defaultValue: initialValue == true ? .text("true") : nil,
+          key: key,
+          isComposite: false),
+        update: .nullary({ (origin, name, values) in
+          values.set(true, forKey: key, inputOrigin: origin)
+        }),
+        initial: initialValue.map { .value($0) } ?? .unset))
   }
 
   static func updateFlag<Value: Equatable>(
     key: InputKey, value: Value, origin: InputOrigin,
     values: inout ParsedValues, exclusivity: FlagExclusivity
   ) throws {
-    let hasUpdated: Bool
-    if let previous = values.element(forKey: key) {
-      hasUpdated = !previous.inputOrigin.elements.isEmpty
-    } else {
-      hasUpdated = false
+    guard let previous = values.element(forKey: key),
+      !previous.inputOrigin.isEmpty
+    else {
+      values.set(value, forKey: key, inputOrigin: origin)
+      return
     }
 
-    switch (hasUpdated, exclusivity.base) {
-    case (true, .exclusive):
-      // This value has already been set.
-      if let previous = values.element(forKey: key) {
-        if (previous.value as? Value) == value {
-          // setting the value again will consume the argument
-          values.set(value, forKey: key, inputOrigin: origin)
-        } else {
-          throw ParserError.duplicateExclusiveValues(
-            previous: previous.inputOrigin, duplicate: origin,
-            originalInput: values.originalInput)
-        }
+    // This value has already been set.
+    switch exclusivity.base {
+    case .exclusive:
+      if (previous.value as? Value) == value {
+        // setting the value again will consume the argument
+        values.set(value, forKey: key, inputOrigin: origin)
+      } else {
+        throw ParserError.duplicateExclusiveValues(
+          previous: previous.inputOrigin, duplicate: origin,
+          originalInput: values.originalInput)
       }
-    case (true, .chooseFirst):
-      values.update(
-        forKey: key, inputOrigin: origin, initial: value, closure: { _ in })
-    case (false, _), (_, .chooseLast):
+    case .chooseFirst:
+      values.addOrigin(origin, forKey: key)
+    case .chooseLast:
       values.set(value, forKey: key, inputOrigin: origin)
     }
   }
 
-  /// Creates an argument set for a pair of inverted Boolean flags.
-  static func flag(
+  /// Appends the definitions for a pair of inverted Boolean flags.
+  mutating func appendFlag(
     key: InputKey,
     name: NameSpecification,
     default initialValue: Bool?,
@@ -141,67 +122,60 @@ extension ArgumentSet {
     inversion: FlagInversion,
     exclusivity: FlagExclusivity,
     help: ArgumentHelp?
-  ) -> ArgumentSet {
-    let helpOptions: ArgumentDefinition.Help.Options =
-      required ? [] : .isOptional
-
+  ) {
     let (enableNames, disableNames) = inversion.enableDisableNamePair(
       for: key, name: name)
     let initialValueNames = initialValue.map {
       $0 ? enableNames : disableNames
     }
 
-    let enableHelp = ArgumentDefinition.Help(
-      allValueStrings: [], options: helpOptions, help: help,
-      defaultValue: initialValueNames?.first?.synopsisString, key: key,
-      isComposite: true)
-    let disableHelp = ArgumentDefinition.Help(
-      allValueStrings: [], options: [.isOptional], help: help,
-      defaultValue: nil, key: key, isComposite: false)
-
-    let enableArg = ArgumentDefinition(
-      kind: .named(enableNames), help: enableHelp, completion: .default,
-      update: .nullary({ (origin, name, values) in
-        try ArgumentSet.updateFlag(
-          key: key, value: true, origin: origin, values: &values,
-          exclusivity: exclusivity)
-      }),
-      initial: { origin, values in
-        if let initialValue = initialValue {
-          values.set(initialValue, forKey: key, inputOrigin: origin)
-        }
-      })
-    let disableArg = ArgumentDefinition(
-      kind: .named(disableNames), help: disableHelp, completion: .default,
-      update: .nullary({ (origin, name, values) in
-        try ArgumentSet.updateFlag(
-          key: key, value: false, origin: origin, values: &values,
-          exclusivity: exclusivity)
-      }), initial: { _, _ in })
-    return ArgumentSet([enableArg, disableArg])
+    append(
+      ArgumentDefinition(
+        kind: .named(enableNames),
+        help: ArgumentDefinition.Help(
+          options: required ? [] : .isOptional,
+          help: help,
+          defaultValue: initialValueNames?.first.map {
+            .text($0.synopsisString)
+          },
+          key: key,
+          isComposite: true),
+        update: .nullary({ (origin, name, values) in
+          try ArgumentSet.updateFlag(
+            key: key, value: true, origin: origin, values: &values,
+            exclusivity: exclusivity)
+        }),
+        initial: initialValue.map { .value($0) } ?? .unset))
+    append(
+      ArgumentDefinition(
+        kind: .named(disableNames),
+        help: ArgumentDefinition.Help(
+          options: [.isOptional], help: help, key: key, isComposite: false),
+        update: .nullary({ (origin, name, values) in
+          try ArgumentSet.updateFlag(
+            key: key, value: false, origin: origin, values: &values,
+            exclusivity: exclusivity)
+        })))
   }
 
-  /// Creates an argument set for an incrementing integer flag.
-  static func counter(
+  /// Appends a definition for an incrementing integer flag.
+  mutating func appendCounter(
     key: InputKey, name: NameSpecification, help: ArgumentHelp?
-  ) -> ArgumentSet {
-    let help = ArgumentDefinition.Help(
-      allValueStrings: [], options: [.isOptional, .isRepeating], help: help,
-      defaultValue: nil, key: key, isComposite: false)
-    let arg = ArgumentDefinition(
-      kind: .name(key: key, specification: name), help: help,
-      completion: .default,
-      update: .nullary({ (origin, name, values) in
-        guard let a = values.element(forKey: key)?.value, let b = a as? Int
-        else {
-          throw ParserError.invalidState
-        }
-        values.set(b + 1, forKey: key, inputOrigin: origin)
-      }),
-      initial: { origin, values in
-        values.set(0, forKey: key, inputOrigin: origin)
-      })
-    return ArgumentSet(arg)
+  ) {
+    append(
+      ArgumentDefinition(
+        kind: .name(key: key, specification: name),
+        help: ArgumentDefinition.Help(
+          options: [.isOptional, .isRepeating], help: help, key: key,
+          isComposite: false),
+        update: .nullary({ (origin, name, values) in
+          guard let a = values.element(forKey: key)?.value, let b = a as? Int
+          else {
+            throw ParserError.invalidState
+          }
+          values.set(b + 1, forKey: key, inputOrigin: origin)
+        }),
+        initial: .value(0)))
   }
 }
 
@@ -224,20 +198,15 @@ extension ArgumentSet {
 }
 
 extension ArgumentSet {
-  /// Fills the given `ParsedValues` instance with initial values from this
-  /// argument set.
-  func setInitialValues(into parsed: inout ParsedValues) throws {
-    for arg in self {
-      try arg.initial(InputOrigin(), &parsed)
-    }
+  /// Returns the position of the first argument with the given name.
+  func position(ofName name: Name) -> Int? {
+    content.indices.first(where: { index in
+      guard case .named(let names) = content[index].kind else { return false }
+      return names.contains(where: { $0.matches(name) })
+    })
   }
-}
 
-extension ArgumentSet {
   /// Find an `ArgumentDefinition` that matches the given `ParsedArgument`.
-  ///
-  /// As we iterate over the values from the command line, we try to find a
-  /// definition that matches the particular element.
   ///
   /// - Parameter parsed: The argument from the command line
   ///
@@ -245,13 +214,13 @@ extension ArgumentSet {
   func first(
     matching parsed: ParsedArgument
   ) -> ArgumentDefinition? {
-    namePositions[parsed.name].map { content[$0] }
+    position(ofName: parsed.name).map { content[$0] }
   }
 
   func firstPositional(
     withKey key: InputKey
   ) -> ArgumentDefinition? {
-    first(where: { $0.help.keys.contains(key) })
+    first(where: { $0.help.key == key })
   }
 
   func positional(
@@ -263,6 +232,29 @@ extension ArgumentSet {
   }
 }
 
+/// The argument sets of the commands that one parse has looked at.
+///
+/// Making a command's argument set initializes and reflects the command, which
+/// is most of the work of a parse, so each is made at most once. Sets don't
+/// outlive a parse: a property's default value can differ from one to the next.
+final class ArgumentSetCache {
+  private var sets: [(command: ParsableCommand.Type, set: ArgumentSet)] = []
+
+  func argumentSet(for command: ParsableCommand.Type) -> ArgumentSet {
+    if let entry = sets.first(where: { $0.command == command }) {
+      return entry.set
+    }
+    var set = ArgumentSet()
+    if command._handsOverProperties {
+      set.context = ArgumentSetContext()
+      set.context?.defersDefinitions = true
+    }
+    set.append(definitionsOf: command, parent: nil)
+    sets.append((command, set))
+    return set
+  }
+}
+
 /// A parser for a given input and set of arguments defined by the given
 /// command.
 ///
@@ -271,104 +263,105 @@ extension ArgumentSet {
 /// is configured as such, parsing stops on the first positional argument or
 /// unrecognized dash-prefixed argument.
 struct LenientParser {
-  var command: ParsableCommand.Type
-  /// The arguments defined so far: all of them, unless there's an `instance`.
-  var argumentSet: ArgumentSet
+  let commandNode: Tree<ParsableCommand.Type>
+  let argumentSets: ArgumentSetCache
+  let argumentSet: ArgumentSet
   var inputArguments: SplitArguments
 
-  /// The command that's parsed, if that's done directly: its arguments are
-  /// defined when they're needed.
-  private(set) var instance: ParsableCommand?
-  private var hasDefinedPositionals = false
-  private var hasDefinedUnknown = false
+  /// The deferred definitions that have been made, and the positions of the
+  /// arguments they define.
+  private var made: [ArgumentDefinition] = []
+  private var madePositions: [Int] = []
 
-  init(_ command: ParsableCommand.Type, _ split: SplitArguments) {
-    self.command = command
+  /// The number of names looked up so far.
+  private var lookupCount = 0
+
+  /// The positions of the arguments in `argumentSet` by name, made once enough
+  /// names have been looked up for that to pay off.
+  private var positionsByName: [Name: Int]?
+
+  init(
+    _ commandNode: Tree<ParsableCommand.Type>, argumentSets: ArgumentSetCache,
+    _ split: SplitArguments
+  ) {
+    self.commandNode = commandNode
+    self.argumentSets = argumentSets
+    self.argumentSet = argumentSets.argumentSet(for: commandNode.element)
     self.inputArguments = split
-    if command.parsesDirectly {
-      #if DEBUG
-      // This validates the command and its option groups.
-      _ = ArgumentSet(command, visibility: .private, parent: nil)
-      #endif
-      self.argumentSet = ArgumentSet()
-      self.instance = command.init()
-    } else {
-      self.argumentSet = ArgumentSet(
-        command, visibility: .private, parent: nil)
-    }
   }
 
-  private(set) lazy var defaultCapturesForPassthrough: Bool =
-    command.defaultIncludesPassthroughArguments
+  var defaultCapturesForPassthrough: Bool {
+    commandNode.configuration.defaultSubcommand.map {
+      argumentSets.argumentSet(for: $0).includesPassthroughArguments
+    } ?? false
+  }
 
-  /// Defines some of the arguments of a command that's parsed directly.
+  /// Returns the position of the argument that the given input names.
   ///
-  /// Returns `true` if it left out positional arguments that have to be defined
-  /// in any case.
-  @discardableResult
-  private mutating func define(
-    _ purpose: _PropertyVisitor.Purpose, _ result: inout ParsedValues
-  ) throws -> Bool {
-    guard var instance else { return false }
-    // One reference to the command, so that it's changed in place.
-    self.instance = nil
-    defer { self.instance = instance }
-    var visitor = _PropertyVisitor(purpose)
-    try visitor.visitAll(&instance)
-    for argument in visitor.sets.joined() {
-      argumentSet.append(argument)
-      try argument.initial(InputOrigin(), &result)
+  /// The deferred arguments of `argumentSet` come after its others.
+  mutating func position(matching parsed: ParsedArgument) -> Int? {
+    if let positionsByName { return positionsByName[parsed.name.nameToMatch] }
+    lookupCount += 1
+    let deferred = argumentSet.context?.deferred ?? []
+    if lookupCount > 16, argumentSet.count + deferred.count > 8 {
+      var positions: [Name: Int] = [:]
+      positions.reserveCapacity(argumentSet.count + deferred.count)
+      for (position, argument) in argumentSet.enumerated() {
+        for name in argument.names where positions[name.nameToMatch] == nil {
+          positions[name.nameToMatch] = position
+        }
+      }
+      for (index, argument) in deferred.enumerated() {
+        for name in argument.names {
+          // The first argument with a name has it.
+          if let position = positions[name],
+            position >= argumentSet.count || position < argument.position
+          {
+            continue
+          }
+          positions[name] = argumentSet.count + index
+        }
+      }
+      positionsByName = positions
     }
-    return visitor.hasPostponedPositionals
+
+    let position = argumentSet.position(ofName: parsed.name)
+    if let index = deferred.firstIndex(where: { $0.matches(parsed.name) }),
+      deferred[index].position <= position ?? .max
+    {
+      return argumentSet.count + index
+    }
+    return position
   }
 
-  /// Returns the argument that matches the given option or flag.
+  /// Returns the argument at the given position, making its definition and
+  /// setting its initial value if that was deferred.
   private mutating func argument(
-    matching parsed: ParsedArgument, _ result: inout ParsedValues
-  ) throws -> ArgumentDefinition? {
-    if let argument = argumentSet.first(matching: parsed) { return argument }
-    guard instance != nil else { return nil }
-    try define(.find(parsed.name), &result)
-    if let argument = argumentSet.first(matching: parsed) { return argument }
-    guard !hasDefinedUnknown else { return nil }
-    hasDefinedUnknown = true
-    try define(.defineUnknown, &result)
-    return argumentSet.first(matching: parsed)
+    at position: Int, _ result: inout ParsedValues
+  ) -> ArgumentDefinition {
+    guard position >= argumentSet.count, let context = argumentSet.context
+    else { return argumentSet.content[position] }
+    if let index = madePositions.firstIndex(of: position) {
+      return made[index]
+    }
+    let definition = context.deferred[position - argumentSet.count]
+      .makeDefinition()
+    definition.setInitialValue(origin: InputOrigin(), into: &result)
+    made.append(definition)
+    madePositions.append(position)
+    return definition
   }
 
-  private mutating func definePositionals(
-    _ result: inout ParsedValues
-  ) throws {
-    guard instance != nil, !hasDefinedPositionals else { return }
-    hasDefinedPositionals = true
-    try define(.definePositionals, &result)
-  }
-
-  /// `true` if this argument set includes a positional argument that
-  /// unconditionally captures all remaining input.
-  ///
-  /// In that case, we shortcut out at the first sign of a positional argument
-  /// or unrecognized option/flag label.
-  private mutating func capturesForPassthrough(
-    _ result: inout ParsedValues
-  ) throws -> Bool {
-    try definePositionals(&result)
-    return defaultCapturesForPassthrough
-      || argumentSet.includesPassthroughArguments
-  }
-
-  /// Returns the command with the parsed values.
-  func decodeCommand(
-    from decoder: ArgumentDecoder
-  ) throws -> ParsableCommand {
-    guard var instance else { return try command.init(from: decoder) }
-    var visitor = _PropertyVisitor(.store(decoder))
-    try visitor.visitAll(&instance)
-    return instance
-  }
-
-  var subcommands: [ParsableCommand.Type] {
-    command.configuration.subcommands
+  /// Whether any of the remaining input names one of this parser's arguments.
+  private mutating func hasRemainingMatch() -> Bool {
+    for element in inputArguments.elements {
+      if case .option(let parsed) = element.value,
+        position(matching: parsed) != nil
+      {
+        return true
+      }
+    }
+    return false
   }
 
   func errorForMissingValue(
@@ -398,7 +391,7 @@ struct LenientParser {
     _ result: inout ParsedValues,
     _ usedOrigins: inout InputOrigin
   ) throws {
-    let origin = InputOrigin(elements: [originElement])
+    let origin = InputOrigin(element: originElement)
     switch argument.parsingStrategy {
     case .default:
       // We need a value for this option.
@@ -451,8 +444,8 @@ struct LenientParser {
       } else if let (_, element) = inputArguments.peekNext(),
         !element.isTerminator,
         case .option(let nextParsed) = element.value,
+        position(matching: nextParsed) == nil,
         nextParsed.value != nil,
-        try self.argument(matching: nextParsed, &result) == nil,
         let (actualOrigin, value) = inputArguments.popNextElementAsValue(
           after: originElement)
       {
@@ -492,7 +485,7 @@ struct LenientParser {
 
     case .allRemainingInput:
       // Reset initial value with the found input origins:
-      try argument.initial(origin, &result)
+      argument.setInitialValue(origin: origin, into: &result)
 
       // Use an attached value if it exists...
       if let value = parsed.value {
@@ -586,10 +579,10 @@ struct LenientParser {
       let (_, element) = inputArguments.peekNext(),
       !element.isTerminator,
       case .option(let nextParsed) = element.value,
-      try self.argument(matching: nextParsed, &result) != nil
+      position(matching: nextParsed) != nil
     {
       // Fall back to flag behavior when the next element is a recognized option
-      let origin = InputOrigin(elements: [originElement])
+      let origin = InputOrigin(element: originElement)
       try nullaryHandler(origin, parsed.name, &result)
       usedOrigins.formUnion(origin)
       return
@@ -609,14 +602,14 @@ struct LenientParser {
       switch error {
       case .missingValueForOption, .missingValueOrUnknownCompositeOption:
         // Fall back to flag behavior when no value is available
-        let origin = InputOrigin(elements: [originElement])
+        let origin = InputOrigin(element: originElement)
         try nullaryHandler(origin, parsed.name, &result)
         usedOrigins.formUnion(origin)
       case .unknownOption, .unableToParseValue:
         // Fall back to flag behavior when parseValue fails to find a suitable value
         // This handles cases where potential values like "--somearg=value" are rejected
         // because they look like unknown options, or when transform functions fail
-        let origin: InputOrigin = InputOrigin(elements: [originElement])
+        let origin = InputOrigin(element: originElement)
         try nullaryHandler(origin, parsed.name, &result)
         usedOrigins.formUnion(origin)
       default:
@@ -646,7 +639,8 @@ struct LenientParser {
         // swift-format-ignore: NeverForceUnwrap
         // Everything post-terminator is a value, force-unwrapping here is safe:
         let value = input.value.valueString!
-        try update([.argumentIndex(input.index)], nil, value, &result)
+        try update(
+          InputOrigin(argumentIndex: input.index), nil, value, &result)
       }
 
       endOfInput = terminatorIndex
@@ -697,7 +691,7 @@ struct LenientParser {
         // swift-format-ignore: NeverForceUnwrap
         // FIXME: I dont actually know why this is safe
         let value = unusedInput.originalInput(at: origin)!
-        try update([origin], nil, value, &result)
+        try update(InputOrigin(element: origin), nil, value, &result)
         usedOrigins.insert(origin)
       } while argumentDefinition.isRepeatingPositional
     }
@@ -716,7 +710,7 @@ struct LenientParser {
         // swift-format-ignore: NeverForceUnwrap
         // FIXME: I dont actually know why this is safe
         let value = unusedInput.originalInput(at: origin)!
-        try update([origin], nil, value, &result)
+        try update(InputOrigin(element: origin), nil, value, &result)
       }
     }
   }
@@ -725,15 +719,25 @@ struct LenientParser {
     let originalInput = inputArguments
     defer { inputArguments = originalInput }
 
+    // If this argument set includes a positional argument that unconditionally
+    // captures all remaining input, or the default subcommand's does, we use a
+    // different behavior, where we shortcut out at the first sign of a
+    // positional argument or unrecognized option/flag label.
+    let includesPassthroughArguments = argumentSet.includesPassthroughArguments
+
+    // Whether a subcommand captures all remaining input takes making its
+    // argument set. It only matters while there's something left that this
+    // command would parse, so look for that first.
+    let subcommands = commandNode.subcommands
+    let consultsSubcommands =
+      !subcommands.isEmpty
+      || commandNode.configuration.defaultSubcommand != nil
+    var knowsMatchRemains = false
+
     var result = ParsedValues(originalInput: inputArguments.originalInput)
     var allUsedOrigins = InputOrigin()
 
-    try argumentSet.setInitialValues(into: &result)
-    // The option groups of a command that's parsed directly.
-    if try define(.open, &result) {
-      // Decoding an option group needs a value for each of its arguments.
-      try definePositionals(&result)
-    }
+    result.setInitialValues(of: argumentSet)
 
     // Loop over all arguments:
     ArgumentLoop: while let (origin, next) = inputArguments.popNext() {
@@ -745,27 +749,37 @@ struct LenientParser {
 
       switch next.value {
       case .value(let argument):
-        // Special handling for matching subcommand names. We generally want
-        // parsing to skip over unrecognized input, but if the current
-        // command or the matched subcommand captures all remaining input,
-        // then we want to break out of parsing at this point.
-        let matchedSubcommand = subcommands.first(where: {
-          $0._commandName == argument
-            || $0.configuration.aliases.contains(argument)
-        })
-        if let matchedSubcommand {
-          if !matchedSubcommand.includesPassthroughArguments
-            && defaultCapturesForPassthrough
-          {
+        if consultsSubcommands {
+          if !knowsMatchRemains {
+            guard hasRemainingMatch() else { break ArgumentLoop }
+            knowsMatchRemains = true
+          }
+
+          // Special handling for matching subcommand names. We generally want
+          // parsing to skip over unrecognized input, but if the current
+          // command or the matched subcommand captures all remaining input,
+          // then we want to break out of parsing at this point.
+          if let matchedSubcommand = subcommands.first(where: {
+            $0.isNamed(argument)
+          }) {
+            if argumentSets.argumentSet(for: matchedSubcommand.element)
+              .includesPassthroughArguments
+            {
+              break ArgumentLoop
+            } else if includesPassthroughArguments,
+              !defaultCapturesForPassthrough
+            {
+              break ArgumentLoop
+            }
             continue ArgumentLoop
-          } else if matchedSubcommand.includesPassthroughArguments {
-            break ArgumentLoop
           }
         }
 
         // If we're capturing all, the first positional value represents the
         // start of positional input.
-        if try capturesForPassthrough(&result) { break ArgumentLoop }
+        if includesPassthroughArguments || defaultCapturesForPassthrough {
+          break ArgumentLoop
+        }
         // We'll parse positional values later.
         break
       case .option(let parsed):
@@ -773,14 +787,19 @@ struct LenientParser {
         // input. If we can't find one, just move on to the next input. We
         // defer catching leftover arguments until we've fully extracted all
         // the information for the selected command.
-        guard let argument = try argument(matching: parsed, &result) else {
+        guard let position = position(matching: parsed) else {
+          if consultsSubcommands, !knowsMatchRemains {
+            guard hasRemainingMatch() else { break ArgumentLoop }
+            knowsMatchRemains = true
+          }
+
           // If we're capturing all, an unrecognized option/flag is the start
           // of positional input. However, the first time we see an option
           // pack (like `-fi`) it looks like a long name with a single-dash
           // prefix, which may not match an argument even if its subcomponents
           // will match.
-          if parsed.subarguments.isEmpty,
-            try capturesForPassthrough(&result)
+          if includesPassthroughArguments || defaultCapturesForPassthrough,
+            parsed.subarguments.isEmpty
           {
             break ArgumentLoop
           }
@@ -789,6 +808,7 @@ struct LenientParser {
           // by a child command.
           continue
         }
+        let argument = argument(at: position, &result)
 
         switch argument.update {
         case .nullary(let update):
@@ -797,7 +817,7 @@ struct LenientParser {
             throw ParserError.unexpectedValueForOption(
               origin, parsed.name, value)
           }
-          _ = try update([origin], parsed.name, &result)
+          _ = try update(InputOrigin(element: origin), parsed.name, &result)
           usedOrigins.insert(origin)
         case .unary(let update):
           try parseValue(
@@ -819,9 +839,6 @@ struct LenientParser {
     // Next: parse / consume the positional values.
     var unusedArguments = originalInput
     unusedArguments.removeAll(in: allUsedOrigins)
-    if !unusedArguments.elements.isEmpty {
-      try definePositionals(&result)
-    }
     try parsePositionalValues(from: unusedArguments, into: &result)
 
     return result

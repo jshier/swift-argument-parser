@@ -35,10 +35,6 @@ public struct OptionGroup<Value: ParsableArguments>: Decodable, ParsedWrapper {
   internal var _parsedValue: Parsed<Value>
   internal var _visibility: ArgumentVisibility
 
-  /// The value while a command line is parsed directly: its properties are
-  /// still definitions.
-  internal var _opened: Value?
-
   // FIXME: Adding this property works around the crasher described in
   // https://github.com/apple/swift-argument-parser/issues/338
   internal var _dummy: Bool = false
@@ -52,15 +48,26 @@ public struct OptionGroup<Value: ParsableArguments>: Decodable, ParsedWrapper {
   }
 
   public init(from _decoder: Decoder) throws {
-    if let d = _decoder as? SingleValueDecoder,
-      let value = try? d.previousValue(Value.self)
-    {
+    let decoder = _decoder as? SingleValueDecoder
+    try self.init(decoder: decoder?.underlying) {
+      // A type that hands over its properties didn't describe the ones that
+      // aren't parsed, which its synthesized `init(from:)` would ask for.
+      if Value._handsOverProperties, let decoder {
+        return try Value.decoded(from: decoder.underlying, key: decoder.key)
+      }
+      return try Self(_decoder: _decoder).wrappedValue
+    }
+  }
+
+  /// Creates a group with the value that was decoded for an earlier command,
+  /// or decodes one and saves it for the next, and validates it.
+  init(decoder: ArgumentDecoder?, decode: () throws -> Value) throws {
+    if let value = decoder?.previousValue(Value.self) {
       self.init(_parsedValue: .value(value))
     } else {
-      try self.init(_decoder: _decoder)
-      if let d = _decoder as? SingleValueDecoder {
-        d.saveValue(wrappedValue)
-      }
+      let value = try decode()
+      self.init(_parsedValue: .value(value))
+      decoder?.saveValue(value)
     }
 
     do {
@@ -84,18 +91,15 @@ public struct OptionGroup<Value: ParsableArguments>: Decodable, ParsedWrapper {
     visibility: ArgumentVisibility = .default
   ) {
     self.init(
-      _parsedValue: .init { parentKey in
-        var args = ArgumentSet(
-          Value.self, visibility: .private, parent: parentKey)
-        if !title.isEmpty {
-          args.content.withEach {
-            $0.help.parentTitle = title
+      _parsedValue: .init { parentKey, set in
+        let start = set.content.endIndex
+        set.append(definitionsOf: Value.self, parent: parentKey)
+        for index in start..<set.content.endIndex {
+          if !title.isEmpty {
+            set.content[index].help.parentTitle = title
           }
+          set.content[index].reduceHelpVisibility(to: visibility)
         }
-        args.content = args.content.map { arg in
-          arg.reducingHelpVisibility(to: visibility)
-        }
-        return args
       })
     self._visibility = visibility
     self.title = title

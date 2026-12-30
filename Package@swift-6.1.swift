@@ -13,6 +13,15 @@
 import CompilerPluginSupport
 import PackageDescription
 
+// This manifest adds the package's traits, which need Swift 6.1, to what
+// `Package.swift` declares. Change both.
+
+/// A condition for what only the `Macros` trait needs.
+///
+/// Without the trait, nobody who depends on this
+/// package fetches swift-syntax.
+let withMacros = TargetDependencyCondition.when(traits: ["Macros"])
+
 var package = Package(
   name: "swift-argument-parser",
   products: [
@@ -38,24 +47,19 @@ var package = Package(
         """),
     .trait(
       name: "Macros",
-      description: """
-        Provide the `@DirectParsing` macro, in `ArgumentParserMacros`. This \
-        needs swift-syntax.
-        """),
+      description: "Builds `ArgumentParserMacros`, which needs swift-syntax."),
     .trait(
       name: "MacroTests",
-      description: "Test the macros. This needs swift-macro-testing.",
+      description: "Tests the macros, which needs swift-macro-testing.",
       enabledTraits: ["Macros"]),
-    .default(enabledTraits: ["Foundation"]),
   ],
-  // SwiftPM only resolves these for the traits that use them.
   dependencies: [
     .package(
       url: "https://github.com/swiftlang/swift-syntax",
-      "601.0.0"..<"605.0.0"),
+      "600.0.0"..<"605.0.0"),
     .package(
       url: "https://github.com/pointfreeco/swift-macro-testing",
-      from: "0.6.0"),
+      from: "0.6.5"),
   ],
   targets: [
     // Core Library
@@ -80,10 +84,18 @@ var package = Package(
       dependencies: [
         .product(
           name: "SwiftCompilerPlugin", package: "swift-syntax",
-          condition: .when(traits: ["Macros"])),
+          condition: withMacros),
+        .product(
+          name: "SwiftDiagnostics", package: "swift-syntax",
+          condition: withMacros),
+        .product(
+          name: "SwiftSyntax", package: "swift-syntax", condition: withMacros),
+        .product(
+          name: "SwiftSyntaxBuilder", package: "swift-syntax",
+          condition: withMacros),
         .product(
           name: "SwiftSyntaxMacros", package: "swift-syntax",
-          condition: .when(traits: ["Macros"])),
+          condition: withMacros),
       ]),
 
     // Plugins
@@ -163,6 +175,9 @@ var package = Package(
       exclude: ["Snapshots"]),
     .testTarget(
       name: "ArgumentParserMacrosTests",
+      dependencies: ["ArgumentParserMacros", "ArgumentParserTestHelpers"]),
+    .testTarget(
+      name: "ArgumentParserMacrosPluginTests",
       dependencies: [
         "ArgumentParserMacrosPlugin",
         .product(

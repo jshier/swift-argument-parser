@@ -13,15 +13,8 @@ extension Sequence where Element: Hashable {
   /// Returns an array with only the unique elements of this sequence, in the
   /// order of the first occurrence of each unique element.
   func uniquing() -> [Element] {
-    // A few elements are quicker to compare than to hash.
-    let elements = Array(self)
-    if elements.count <= 8 {
-      return elements.indices.filter { index in
-        !elements[..<index].contains(elements[index])
-      }.map { elements[$0] }
-    }
     var seen = Set<Element>()
-    return elements.filter { seen.insert($0).0 }
+    return self.filter { seen.insert($0).0 }
   }
 
   /// Returns an array, collapsing runs of consecutive equal elements into

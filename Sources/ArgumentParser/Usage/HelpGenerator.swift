@@ -152,25 +152,21 @@ internal struct HelpGenerator {
   var abstract: String
   var usage: String
   var helpBanner: String
-  /// The arguments of the command, without the ones for help and the version.
-  private(set) var arguments: ArgumentSet
-  private var visibility: ArgumentVisibility
+  var visibility: ArgumentVisibility
 
-  /// What `rendered(screenWidth:)` shows below the usage.
-  var sections: [Section] {
-    HelpGenerator.generateSections(
-      commandStack: commandStack, arguments: arguments, visibility: visibility)
-  }
+  /// The arguments of the last command in `commandStack` that are visible at
+  /// `visibility`.
+  var arguments: ArgumentSet
 
   init(commandStack: [ParsableCommand.Type], visibility: ArgumentVisibility) {
     guard let root = commandStack.first, let currentCommand = commandStack.last
     else { fatalError() }
 
-    let currentArgSet = ArgumentSet(
+    self.arguments = ArgumentSet(
       currentCommand, visibility: visibility, parent: nil)
-    self.commandStack = commandStack
-    self.arguments = currentArgSet
     self.visibility = visibility
+    self.commandStack = commandStack
+    let configuration = currentCommand.configuration
 
     // Build the tool name and subcommand name from the command configuration
     var toolName = commandStack.map { $0._commandName }.joined(separator: " ")
@@ -178,14 +174,14 @@ internal struct HelpGenerator {
       toolName = "\(superName) \(toolName)"
     }
 
-    if let usage = currentCommand.configuration.usage {
+    if let usage = configuration.usage {
       self.usage = usage
     } else {
       var usage = UsageGenerator(
-        toolName: toolName, definition: [currentArgSet]
+        toolName: toolName, definition: arguments
       )
       .synopsis
-      if !currentCommand.configuration.subcommands.isEmpty {
+      if !configuration.subcommands.isEmpty {
         if usage.last != " " { usage += " " }
         usage += "<subcommand>"
       }
@@ -194,12 +190,12 @@ internal struct HelpGenerator {
 
     self.helpBanner = commandStack.getHelpBanner() ?? ""
 
-    self.abstract = currentCommand.configuration.abstract
-    if !currentCommand.configuration.discussion.isEmpty {
+    self.abstract = configuration.abstract
+    if !configuration.discussion.isEmpty {
       if !self.abstract.isEmpty {
         self.abstract += "\n"
       }
-      self.abstract += "\n\(currentCommand.configuration.discussion)"
+      self.abstract += "\n\(configuration.discussion)"
     }
   }
 
@@ -207,12 +203,10 @@ internal struct HelpGenerator {
     self.init(commandStack: [type.asCommand], visibility: visibility)
   }
 
-  private static func generateSections(
-    commandStack: [ParsableCommand.Type], arguments: ArgumentSet,
-    visibility: ArgumentVisibility
-  ) -> [Section] {
-    guard !commandStack.isEmpty else { return [] }
-
+  /// Makes the sections of the help screen.
+  ///
+  /// A usage message has none.
+  private func generateSections() -> [Section] {
     var positionalElements: [Section.Element] = []
     var optionElements: [Section.Element] = []
 
@@ -222,15 +216,16 @@ internal struct HelpGenerator {
 
     /// Start with a full slice of the ArgumentSet so we can peel off one or
     /// more elements at a time.
-    var args = commandStack.addingBuiltInArguments(to: arguments)[...]
+    var args = commandStack.argumentsForHelp(arguments)[...]
     while let arg = args.popFirst() {
       assert(arg.help.visibility.isAtLeastAsVisible(as: visibility))
 
       let synopsis: String
       let abstract: String
 
+      let discussion = arg.help.discussion
       let allValueStrings =
-        (arg.help.discussion?.isEnumerated ?? false)
+        (discussion?.isEnumerated ?? false)
         ? []
         : arg.help.allValueStrings.filter { !$0.isEmpty }
       let defaultValue = arg.help.defaultValue ?? ""
@@ -265,7 +260,7 @@ internal struct HelpGenerator {
         // If this argument is composite, we have a group of arguments to
         // output together.
         let groupEnd =
-          args.firstIndex(where: { $0.help.keys != arg.help.keys })
+          args.firstIndex(where: { $0.help.key != arg.help.key })
           ?? args.endIndex
         let groupedArgs = [arg] + args[..<groupEnd]
         args = args[groupEnd...]
@@ -292,7 +287,7 @@ internal struct HelpGenerator {
       let element = Section.Element(
         label: synopsis,
         abstract: description,
-        discussion: arg.help.discussion
+        discussion: discussion
       )
       switch (arg.kind, arg.help.parentTitle) {
       case (_, let sectionTitle) where !sectionTitle.isEmpty:
@@ -393,7 +388,7 @@ internal struct HelpGenerator {
 
   func rendered(screenWidth: Int? = nil) -> String {
     let screenWidth = screenWidth ?? HelpGenerator.systemScreenWidth
-    let sections = sections
+    let sections = generateSections()
     let renderedSections =
       sections
       .map { $0.rendered(screenWidth: screenWidth) }
@@ -502,13 +497,10 @@ extension BidirectionalCollection where Element == ParsableCommand.Type {
     return ArgumentDefinition(
       kind: .named([.long("version")]),
       help: .init(
-        allValueStrings: [],
         options: [.isOptional],
         help: "Show the version.",
-        defaultValue: nil,
         key: InputKey(name: "", parent: nil),
         isComposite: false),
-      completion: .default,
       update: .nullary({ _, _, _ in })
     )
   }
@@ -519,13 +511,10 @@ extension BidirectionalCollection where Element == ParsableCommand.Type {
     return ArgumentDefinition(
       kind: .named(names),
       help: .init(
-        allValueStrings: [],
         options: [.isOptional],
         help: "Show help information.",
-        defaultValue: nil,
         key: InputKey(name: "", parent: nil),
         isComposite: false),
-      completion: .default,
       update: .nullary({ _, _, _ in })
     )
   }
@@ -534,20 +523,17 @@ extension BidirectionalCollection where Element == ParsableCommand.Type {
     ArgumentDefinition(
       kind: .named([.long("experimental-dump-help")]),
       help: .init(
-        allValueStrings: [],
         options: [.isOptional],
         help: ArgumentHelp("Dump help information as JSON."),
-        defaultValue: nil,
         key: InputKey(name: "", parent: nil),
         isComposite: false),
-      completion: .default,
       update: .nullary({ _, _, _ in })
     )
   }
 
-  /// Returns the arguments of the last command in this stack, with help and
-  /// version flags, when appropriate.
-  func addingBuiltInArguments(to arguments: ArgumentSet) -> ArgumentSet {
+  /// Returns the given arguments of the last command in this stack, including
+  /// help and version flags, when appropriate.
+  func argumentsForHelp(_ arguments: ArgumentSet) -> ArgumentSet {
     var arguments = arguments
     self.versionArgumentDefinition().map { arguments.append($0) }
     self.helpArgumentDefinition().map { arguments.append($0) }

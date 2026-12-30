@@ -30,10 +30,14 @@ internal struct DumpHelpGenerator {
 extension BidirectionalCollection where Element == ParsableCommand.Type {
   /// Returns the ArgumentSet for the last command in this stack, including
   /// help and version flags, when appropriate.
-  fileprivate func allArguments() -> ArgumentSet {
+  fileprivate func allArguments(
+    _ context: ArgumentSetContext
+  ) -> ArgumentSet {
     guard
       var arguments = self.last.map({
-        ArgumentSet($0, visibility: .private, parent: nil)
+        ArgumentSet(
+          $0, visibility: .private, parent: nil,
+          context: context)
       })
     else { return ArgumentSet() }
     self.versionArgumentDefinition().map { arguments.append($0) }
@@ -44,18 +48,26 @@ extension BidirectionalCollection where Element == ParsableCommand.Type {
 
 extension ToolInfoV0 {
   init(commandStack: [ParsableCommand.Type]) {
-    self.init(command: CommandInfoV0(commandStack: commandStack))
+    let context = ArgumentSetContext()
+    context.sharesDefinitions = true
+    self.init(
+      command: CommandInfoV0(
+        commandStack: commandStack, context: context))
     // FIXME: This is a hack to inject the help command into the tool info
     // instead we should try to lift this into the parseable command tree
     self.command.subcommands =
       (self.command.subcommands ?? []) + [
-        CommandInfoV0(commandStack: commandStack + [HelpCommand.self])
+        CommandInfoV0(
+          commandStack: commandStack + [HelpCommand.self],
+          context: context)
       ]
   }
 }
 
 extension CommandInfoV0 {
-  fileprivate init(commandStack: [ParsableCommand.Type]) {
+  fileprivate init(
+    commandStack: [ParsableCommand.Type], context: ArgumentSetContext
+  ) {
     guard let command = commandStack.last else {
       preconditionFailure("commandStack must not be empty")
     }
@@ -66,26 +78,28 @@ extension CommandInfoV0 {
       superCommands.insert(superName, at: 0)
     }
 
-    let defaultSubcommand = command.configuration.defaultSubcommand?
+    let configuration = command.configuration
+    let defaultSubcommand = configuration.defaultSubcommand?
       .configuration.commandName
-    let subcommands = command.configuration.subcommands
+    let subcommands = configuration.subcommands
       .map { subcommand -> CommandInfoV0 in
         var commandStack = commandStack
         commandStack.append(subcommand)
-        return CommandInfoV0(commandStack: commandStack)
+        return CommandInfoV0(
+          commandStack: commandStack, context: context)
       }
     let arguments =
       commandStack
-      .allArguments()
+      .allArguments(context)
       .compactMap(ArgumentInfoV0.init)
 
     self = CommandInfoV0(
       superCommands: superCommands,
-      shouldDisplay: command.configuration.shouldDisplay,
+      shouldDisplay: configuration.shouldDisplay,
       commandName: command._commandName,
-      aliases: command.configuration.aliases,
-      abstract: command.configuration.abstract,
-      discussion: command.configuration.discussion,
+      aliases: configuration.aliases,
+      abstract: configuration.abstract,
+      discussion: configuration.discussion,
       defaultSubcommand: defaultSubcommand,
       subcommands: subcommands,
       arguments: arguments)

@@ -9,21 +9,37 @@
 //
 //===----------------------------------------------------------------------===//
 
+/// How to make a property's definitions.
+@usableFromInline
+struct PropertyDefinition {
+  let append: (InputKey, inout ArgumentSet) -> Void
+}
+
+@usableFromInline
 enum Parsed<Value> {
   /// The definition of how this value is to be parsed from command-line arguments.
   ///
-  /// Internally, this wraps an `ArgumentSet`, but that’s not `public` since it’s
-  /// an implementation detail.
+  /// Internally, this appends to an `ArgumentSet`, but that’s not `public` since
+  /// it’s an implementation detail.
   case value(Value)
-  ///
-  /// `initial` is the value if the command line doesn't have one, as it is in
-  /// the definition; `nil` if there isn't any.
-  case definition((InputKey) -> ArgumentSet, initial: Value?)
+  case definition(PropertyDefinition)
 
+  /// Creates a definition from a closure that appends it to an argument set.
   internal init(
-    initial: Value? = nil, _ makeSet: @escaping (InputKey) -> ArgumentSet
+    _ appendDefinition: @escaping (InputKey, inout ArgumentSet) -> Void
   ) {
-    self = .definition(makeSet, initial: initial)
+    self = .definition(PropertyDefinition(append: appendDefinition))
+  }
+
+  /// Appends the definitions of the property with the given key.
+  func appendArguments(for key: InputKey, to set: inout ArgumentSet) {
+    switch self {
+    case .value:
+      fatalError(
+        "Trying to get the argument set from a resolved/parsed property.")
+    case .definition(let definition):
+      definition.append(key, &set)
+    }
   }
 }
 
@@ -67,14 +83,8 @@ extension ParsedWrapper {
     self.init(_parsedValue: .value(value))
   }
 
-  func argumentSet(for key: InputKey) -> ArgumentSet {
-    switch _parsedValue {
-    case .value:
-      fatalError(
-        "Trying to get the argument set from a resolved/parsed property.")
-    case .definition(let a, _):
-      return a(key)
-    }
+  func appendArguments(for key: InputKey, to set: inout ArgumentSet) {
+    _parsedValue.appendArguments(for: key, to: &set)
   }
 }
 

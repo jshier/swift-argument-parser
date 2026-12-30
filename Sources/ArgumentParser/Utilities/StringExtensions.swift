@@ -19,10 +19,13 @@ extension StringProtocol where SubSequence == Substring {
         "`columns - wrappingIndent` should be always be greater than 0.")
       return ""
     }
-    if let result = asciiWrapped(to: columns, wrappingIndent: wrappingIndent) {
-      return result
-    }
 
+    return wrappedASCII(columns: columns, indent: wrappingIndent)
+      ?? wrappedCharacters(columns: columns, indent: wrappingIndent)
+  }
+
+  /// Wraps a string of any characters, for `wrapped(to:wrappingIndent:)`.
+  func wrappedCharacters(columns: Int, indent wrappingIndent: Int) -> String {
     var result: [Substring] = []
 
     var currentIndex = startIndex
@@ -57,52 +60,62 @@ extension StringProtocol where SubSequence == Substring {
       .joined(separator: "\n")
   }
 
-  /// Wraps a string that's all ASCII and has no carriage returns, where each
-  /// byte is a character; returns `nil` for any other.
+  /// Wraps a string of ASCII characters, or returns `nil` if this one has any
+  /// others.
   ///
-  /// This finds the same lines as `wrapped(to:wrappingIndent:)`.
-  private func asciiWrapped(to columns: Int, wrappingIndent: Int) -> String? {
-    let text = Array(utf8)
-    guard text.allSatisfy({ $0 < 0x80 && $0 != 0x0D }) else { return nil }
-    let lineFeed = UInt8(ascii: "\n")
-    let space = UInt8(ascii: " ")
+  /// Every ASCII character is a byte, except for a carriage return with a line
+  /// feed, so this follows the same steps without finding where characters
+  /// end.
+  func wrappedASCII(columns: Int, indent: Int) -> String? {
+    let wrapped = utf8.withContiguousStorageIfAvailable { bytes -> [UInt8]? in
+      guard
+        bytes.allSatisfy({ $0 < 0x80 }), !bytes.contains(UInt8(ascii: "\r"))
+      else { return nil }
 
-    var result: [UInt8] = []
-    result.reserveCapacity(text.count + text.count / 2)
-    var hasLines = false
-    func append(_ line: Range<Int>) {
-      if hasLines { result.append(lineFeed) }
-      hasLines = true
-      guard !line.isEmpty else { return }
-      result.append(contentsOf: repeatElement(space, count: wrappingIndent))
-      result.append(contentsOf: text[line])
-    }
+      let newline = UInt8(ascii: "\n")
+      let space = UInt8(ascii: " ")
+      var result: [UInt8] = []
+      // Room for every line to be about two thirds full.
+      let fullLines = bytes.count / columns
+      result.reserveCapacity(
+        bytes.count + (fullLines + fullLines / 2 + 2) * (indent + 1))
 
-    var current = 0
-    while true {
-      let count = Swift.min(text.count - current, columns)
-      let chunk = text[current..<current + count]
-      if let lastLineBreak = chunk.lastIndex(of: lineFeed) {
-        var start = current
-        for index in current...lastLineBreak where text[index] == lineFeed {
-          append(start..<index)
-          start = index + 1
+      var isFirstLine = true
+      func append(_ line: Range<Int>) {
+        if !isFirstLine { result.append(newline) }
+        isFirstLine = false
+        guard !line.isEmpty else { return }
+        result.append(contentsOf: repeatElement(space, count: indent))
+        result.append(contentsOf: bytes[line])
+      }
+
+      var start = 0
+      while true {
+        let end = start + Swift.min(columns, bytes.count - start)
+        let chunk = bytes[start..<end]
+        if let lastLineBreak = chunk.lastIndex(of: newline) {
+          var lineStart = start
+          for index in start...lastLineBreak where bytes[index] == newline {
+            append(lineStart..<index)
+            lineStart = index + 1
+          }
+          start = lastLineBreak + 1
+        } else if end == bytes.count {
+          append(start..<end)
+          return result
+        } else if let nextSpace = chunk.lastIndex(of: space)
+          ?? bytes[end...].firstIndex(of: space)
+        {
+          append(start..<nextSpace)
+          start = nextSpace + 1
+        } else {
+          append(start..<bytes.count)
+          return result
         }
-        current = lastLineBreak + 1
-      } else if chunk.endIndex == text.count {
-        append(current..<text.count)
-        break
-      } else if let nextSpace = chunk.lastIndex(of: space)
-        ?? text[current...].firstIndex(of: space)
-      {
-        append(current..<nextSpace)
-        current = nextSpace + 1
-      } else {
-        append(current..<text.count)
-        break
       }
     }
-    return String(decoding: result, as: UTF8.self)
+    guard let bytes = wrapped ?? nil else { return nil }
+    return String(decoding: bytes, as: UTF8.self)
   }
 
   /// Returns this string prefixed using a camel-case style.
@@ -334,23 +347,45 @@ extension StringProtocol where SubSequence == Substring {
   }
 
   func indentingEachLine(by n: Int) -> String {
-    // A line feed is a character unless it follows a carriage return.
-    if !utf8.contains(0x0D) {
-      let lineFeed = UInt8(ascii: "\n")
-      var result: [UInt8] = []
-      result.reserveCapacity(utf8.count + utf8.count / 4)
-      var isAtStart = true
-      for byte in utf8 {
-        if isAtStart && byte != lineFeed {
-          result.append(
-            contentsOf: repeatElement(UInt8(ascii: " "), count: n))
-        }
-        result.append(byte)
-        isAtStart = byte == lineFeed
-      }
-      return String(decoding: result, as: UTF8.self)
-    }
+    indentingEachLineByBytes(by: n) ?? indentingEachLineByCharacters(by: n)
+  }
 
+  /// Indents the lines of a string without carriage returns, or returns `nil`
+  /// for one with any.
+  ///
+  /// Nothing else joins a line feed to make a longer character.
+  func indentingEachLineByBytes(by n: Int) -> String? {
+    let newline = UInt8(ascii: "\n")
+    let indented = utf8.withContiguousStorageIfAvailable { bytes -> [UInt8]? in
+      var lineBreaks = 0
+      var hasCarriageReturn = false
+      for byte in bytes {
+        lineBreaks += byte == newline ? 1 : 0
+        hasCarriageReturn = hasCarriageReturn || byte == UInt8(ascii: "\r")
+      }
+      guard !hasCarriageReturn else { return nil }
+
+      let spacer = repeatElement(UInt8(ascii: " "), count: n)
+      var result: [UInt8] = []
+      result.reserveCapacity(bytes.count + (lineBreaks + 1) * n)
+      var start = 0
+      while true {
+        let end = bytes[start...].firstIndex(of: newline) ?? bytes.count
+        if start != end {
+          result.append(contentsOf: spacer)
+          result.append(contentsOf: bytes[start..<end])
+        }
+        guard end != bytes.count else { return result }
+        result.append(newline)
+        start = end + 1
+      }
+    }
+    guard let bytes = indented ?? nil else { return nil }
+    return String(decoding: bytes, as: UTF8.self)
+  }
+
+  /// Indents the lines of any string, for `indentingEachLine(by:)`.
+  func indentingEachLineByCharacters(by n: Int) -> String {
     let lines = self.split(separator: "\n", omittingEmptySubsequences: false)
     let spacer = String(repeating: " ", count: n)
     return lines.map {
