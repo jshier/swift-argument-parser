@@ -40,13 +40,16 @@
 /// }
 /// ```
 @propertyWrapper
-public struct ParentCommand<Value: ParsableCommand>: Decodable, ParsedWrapper {
+public struct ParentCommand<Value: ParsableCommand>: _ParsableDecodable,
+  ParsedWrapper
+{
   internal var _parsedValue: Parsed<Value>
 
   internal init(_parsedValue: Parsed<Value>) {
     self._parsedValue = _parsedValue
   }
 
+  #if Codable
   public init(from _decoder: Decoder) throws {
     if let d = _decoder as? SingleValueDecoder,
       let value = d.underlying.previousValue(Value.self)
@@ -56,6 +59,7 @@ public struct ParentCommand<Value: ParsableCommand>: Decodable, ParsedWrapper {
       throw ParserError.notParentCommand("\(Value.self)")
     }
   }
+  #endif
 
   public init() {
     self.init(

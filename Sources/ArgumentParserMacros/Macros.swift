@@ -18,6 +18,11 @@
 /// Most of the time that parsing takes goes to those two, above all in a
 /// program that parses its arguments once, when it launches.
 ///
+/// The library does that only with the package's `DynamicParsing` trait.
+/// Without it, which is the default, every command and option group needs the
+/// macro, and a program is smaller and launches faster still: what reflects
+/// and decodes isn't in it.
+///
 /// Attach the macro to each command and option group:
 ///
 /// ```swift
@@ -31,10 +36,12 @@
 /// }
 /// ```
 ///
-/// Nothing else about the type changes. Types with and without the macro can
-/// be used together, as commands, subcommands, and option groups.
+/// Nothing else about the type changes. With the `DynamicParsing` trait, types
+/// with and without the macro can be used together, as commands, subcommands,
+/// and option groups.
 ///
-/// The type must be a structure and use the synthesized `init(from:)`.
+/// The type must be a structure, and if the `Codable` trait has it conform to
+/// `Decodable`, use the synthesized `init(from:)`.
 /// Properties that aren't parsed keep the values that `init()` gives them.
 @attached(
   extension,

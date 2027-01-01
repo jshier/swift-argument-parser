@@ -14,6 +14,21 @@
 // runtime has to look up each property's type and conformances and make the
 // generic types that decoding needs. A type that implements the requirements
 // below, as the `DirectParsing` macro does, hands over its properties itself.
+// Types that don't are parsed only with the package's `DynamicParsing` trait.
+
+// A program in which every command and option group hands over its properties
+// needs neither reflection nor a decoder, and this library has them only with
+// the package's `DynamicParsing` and `Codable` traits. Without them, a program
+// imports a third fewer of the standard library's symbols, all of which are
+// looked up each time it's launched.
+#if Codable
+/// What a parsable type or property conforms to so that it can be decoded.
+public typealias _ParsableDecodable = Decodable
+#else
+/// What a parsable type or property conforms to so that it can be decoded:
+/// nothing, without the package's `Codable` trait.
+public typealias _ParsableDecodable = Any
+#endif
 
 /// Collects the definitions of a type's properties (experimental).
 public struct _PropertyDescriber {
@@ -105,7 +120,7 @@ public struct _PropertyDescriber {
     context.deferred.append(
       DeferredDefinition(
         long: long, short: short, key: InputKey(property: name, path: path),
-        appendDefinition: definition.append, position: arguments.count))
+        appendDefinition: definition.append, position: arguments.content.count))
   }
 
   /// Adds an argument's definition.
@@ -243,6 +258,7 @@ public struct _PropertyDecoder {
   ) throws {}
 }
 
+#if DynamicParsing
 extension ParsableArguments {
   public static var _handsOverProperties: Bool { false }
 
@@ -252,7 +268,38 @@ extension ParsableArguments {
 
   public mutating func _decodeProperties(from decoder: _PropertyDecoder) throws
   {}
+}
+#else
+// These are here for what the compiler then says about a type that doesn't
+// have its own.
+extension ParsableArguments {
+  @available(
+    *, unavailable,
+    message:
+      "attach '@DirectParsing' (ArgumentParserMacros) to the type, or enable swift-argument-parser's 'DynamicParsing' trait"
+  )
+  public static var _handsOverProperties: Bool { false }
 
+  @available(
+    *, unavailable,
+    message:
+      "attach '@DirectParsing' (ArgumentParserMacros) to the type, or enable swift-argument-parser's 'DynamicParsing' trait"
+  )
+  public mutating func _describeProperties(
+    to describer: inout _PropertyDescriber
+  ) {}
+
+  @available(
+    *, unavailable,
+    message:
+      "attach '@DirectParsing' (ArgumentParserMacros) to the type, or enable swift-argument-parser's 'DynamicParsing' trait"
+  )
+  public mutating func _decodeProperties(from decoder: _PropertyDecoder) throws
+  {}
+}
+#endif
+
+extension ParsableArguments {
   /// Creates an instance from parsed values.
   ///
   /// - Parameters:
@@ -266,13 +313,15 @@ extension ParsableArguments {
     from decoder: ArgumentDecoder, key: InputKey? = nil,
     instance: ParsableArguments? = nil
   ) throws -> Self {
-    if _handsOverProperties {
-      var instance = instance as? Self ?? Self()
-      try instance._decodeProperties(
-        from: _PropertyDecoder(decoder: decoder, path: key?.fullPath ?? []))
-      return instance
+    #if DynamicParsing
+    guard _handsOverProperties else {
+      guard let key else { return try Self(from: decoder) }
+      return try Self(from: SingleValueDecoder(underlying: decoder, key: key))
     }
-    guard let key else { return try Self(from: decoder) }
-    return try Self(from: SingleValueDecoder(underlying: decoder, key: key))
+    #endif
+    var instance = instance as? Self ?? Self()
+    try instance._decodeProperties(
+      from: _PropertyDecoder(decoder: decoder, path: key?.fullPath ?? []))
+    return instance
   }
 }

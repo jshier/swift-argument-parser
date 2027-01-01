@@ -41,7 +41,7 @@ struct DecodedArguments {
 }
 
 /// A decoder that decodes from parsed command-line arguments.
-final class ArgumentDecoder: Decoder {
+final class ArgumentDecoder {
   init(values: ParsedValues, previouslyDecoded: [DecodedArguments] = []) {
     self.values = values
     self.previouslyDecoded = previouslyDecoded
@@ -56,24 +56,11 @@ final class ArgumentDecoder: Decoder {
   private(set) lazy var initialValues = ArgumentSetContext()
   var previouslyDecoded: [DecodedArguments] = []
 
+  #if Codable
   var codingPath: [CodingKey] = []
 
   var userInfo: [CodingUserInfoKey: Any] = [:]
-
-  func container<K>(keyedBy type: K.Type) throws -> KeyedDecodingContainer<K>
-  where K: CodingKey {
-    let container = ParsedArgumentsContainer<K>(
-      for: self)
-    return KeyedDecodingContainer(container)
-  }
-
-  func unkeyedContainer() throws -> UnkeyedDecodingContainer {
-    throw Error.topLevelHasNoUnkeyedContainer
-  }
-
-  func singleValueContainer() throws -> SingleValueDecodingContainer {
-    throw Error.topLevelHasNoSingleValueContainer
-  }
+  #endif
 }
 
 extension ArgumentDecoder {
@@ -90,6 +77,26 @@ extension ArgumentDecoder {
     guard let element = values.element(forKey: key) else { return nil }
     usedOrigins.formUnion(element.inputOrigin)
     return element
+  }
+}
+
+// Reading the properties of a type that doesn't hand them over, as its
+// synthesized `init(from:)` asks for them.
+#if Codable
+extension ArgumentDecoder: Decoder {
+  func container<K>(keyedBy type: K.Type) throws -> KeyedDecodingContainer<K>
+  where K: CodingKey {
+    let container = ParsedArgumentsContainer<K>(
+      for: self)
+    return KeyedDecodingContainer(container)
+  }
+
+  func unkeyedContainer() throws -> UnkeyedDecodingContainer {
+    throw Error.topLevelHasNoUnkeyedContainer
+  }
+
+  func singleValueContainer() throws -> SingleValueDecodingContainer {
+    throw Error.topLevelHasNoSingleValueContainer
   }
 }
 
@@ -404,3 +411,4 @@ struct ArrayWrapper<A>: ArrayWrapperProtocol {
     return next
   }
 }
+#endif

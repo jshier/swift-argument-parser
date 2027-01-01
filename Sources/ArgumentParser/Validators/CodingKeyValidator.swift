@@ -9,6 +9,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#if DynamicParsing
 /// A validator that ensures that all arguments have corresponding coding keys.
 struct CodingKeyValidator: ParsableArgumentsValidator {
   private struct Validator: Decoder {
@@ -128,3 +129,4 @@ struct CodingKeyValidator: ParsableArgumentsValidator {
     }
   }
 }
+#endif

@@ -216,7 +216,7 @@ internal struct HelpGenerator {
 
     /// Start with a full slice of the ArgumentSet so we can peel off one or
     /// more elements at a time.
-    var args = commandStack.argumentsForHelp(arguments)[...]
+    var args = commandStack.argumentsForHelp(arguments).content[...]
     while let arg = args.popFirst() {
       assert(arg.help.visibility.isAtLeastAsVisible(as: visibility))
 
@@ -497,7 +497,7 @@ extension BidirectionalCollection where Element == ParsableCommand.Type {
     return ArgumentDefinition(
       kind: .named([.long("version")]),
       help: .init(
-        options: [.isOptional],
+        options: .isOptional,
         help: "Show the version.",
         key: InputKey(name: "", parent: nil),
         isComposite: false),
@@ -511,7 +511,7 @@ extension BidirectionalCollection where Element == ParsableCommand.Type {
     return ArgumentDefinition(
       kind: .named(names),
       help: .init(
-        options: [.isOptional],
+        options: .isOptional,
         help: "Show help information.",
         key: InputKey(name: "", parent: nil),
         isComposite: false),
@@ -523,7 +523,7 @@ extension BidirectionalCollection where Element == ParsableCommand.Type {
     ArgumentDefinition(
       kind: .named([.long("experimental-dump-help")]),
       help: .init(
-        options: [.isOptional],
+        options: .isOptional,
         help: ArgumentHelp("Dump help information as JSON."),
         key: InputKey(name: "", parent: nil),
         isComposite: false),

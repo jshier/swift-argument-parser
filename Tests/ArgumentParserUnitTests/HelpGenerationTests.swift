@@ -784,6 +784,7 @@ extension HelpGenerationTests {
 
   @Test func allValues() async throws {
     let opts = ArgumentSet(AllValues.self, visibility: .private, parent: nil)
+      .content
     #expect(
       AllValues.Manual.allValueStrings == opts[0].help.allValueStrings)
     #expect(

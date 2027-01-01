@@ -72,6 +72,12 @@ enum MessageInfo {
         type: type, columns: columns)
       return
 
+    case let exitCode as ExitCode:
+      // How a command ends that has said everything itself, its success too:
+      // nothing is shown, and no command has to be made of the type.
+      self = .other(message: "", exitCode: exitCode)
+      return
+
     default:
       commandStack = [type.asCommand]
       // if the error wasn't one of our two Error types, wrap it as a userValidationError

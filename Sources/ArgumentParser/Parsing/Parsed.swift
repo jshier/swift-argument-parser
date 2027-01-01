@@ -56,12 +56,13 @@ extension Parsed: @unchecked Sendable where Value: Sendable {}
 ///
 /// This protocol simplifies the implementations of property wrappers that
 /// wrap the `Parsed` type.
-internal protocol ParsedWrapper: Decodable, ArgumentSetProvider {
+internal protocol ParsedWrapper: _ParsableDecodable, ArgumentSetProvider {
   associatedtype Value
   var _parsedValue: Parsed<Value> { get }
   init(_parsedValue: Parsed<Value>)
 }
 
+#if Codable
 /// A `Parsed`-wrapper whose value type knows how to decode itself.
 ///
 /// Types that conform to this protocol can initialize their values directly
@@ -70,8 +71,10 @@ internal protocol DecodableParsedWrapper: ParsedWrapper
 where Value: Decodable {
   init(_parsedValue: Parsed<Value>)
 }
+#endif
 
 extension ParsedWrapper {
+  #if Codable
   init(_decoder: Decoder) throws {
     guard let d = _decoder as? SingleValueDecoder else {
       throw ParserError.invalidState
@@ -82,12 +85,14 @@ extension ParsedWrapper {
 
     self.init(_parsedValue: .value(value))
   }
+  #endif
 
   func appendArguments(for key: InputKey, to set: inout ArgumentSet) {
     _parsedValue.appendArguments(for: key, to: &set)
   }
 }
 
+#if Codable
 extension ParsedWrapper where Value: Decodable {
   init(_decoder: Decoder) throws {
     var value: Value
@@ -107,3 +112,4 @@ extension ParsedWrapper where Value: Decodable {
     self.init(_parsedValue: .value(value))
   }
 }
+#endif

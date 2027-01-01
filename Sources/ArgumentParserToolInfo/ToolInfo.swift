@@ -14,8 +14,17 @@ extension Collection {
   fileprivate var nonEmpty: Self? { isEmpty ? nil : self }
 }
 
+#if Codable
+/// What these types conform to so that they can be read and written.
+public typealias _ToolInfoCodable = Codable
+#else
+/// What these types conform to so that they can be read and written: nothing,
+/// without the package's `Codable` trait.
+public typealias _ToolInfoCodable = Any
+#endif
+
 /// Header used to validate serialization version of an encoded ToolInfo struct.
-public struct ToolInfoHeader: Decodable {
+public struct ToolInfoHeader {
   /// A sentinel value indicating the version of the ToolInfo struct used to
   /// generate the serialized form.
   public var serializationVersion: Int
@@ -25,9 +34,13 @@ public struct ToolInfoHeader: Decodable {
   }
 }
 
+#if Codable
+extension ToolInfoHeader: Decodable {}
+#endif
+
 /// Top-level structure containing serialization version and information for all
 /// commands in a tool.
-public struct ToolInfoV0: Codable, Hashable {
+public struct ToolInfoV0: _ToolInfoCodable, Hashable {
   /// A sentinel value indicating the version of the ToolInfo struct used to
   /// generate the serialized form.
   public var serializationVersion = 0
@@ -41,7 +54,7 @@ public struct ToolInfoV0: Codable, Hashable {
 
 /// All information about a particular command, including arguments and
 /// subcommands.
-public struct CommandInfoV0: Codable, Hashable {
+public struct CommandInfoV0: _ToolInfoCodable, Hashable {
   /// Super commands and tools.
   public var superCommands: [String]?
   /// Command should appear in help displays.
@@ -88,6 +101,7 @@ public struct CommandInfoV0: Codable, Hashable {
     self.arguments = arguments.nonEmpty
   }
 
+  #if Codable
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     self.superCommands = try container.decodeIfPresent(
@@ -108,15 +122,16 @@ public struct CommandInfoV0: Codable, Hashable {
     self.arguments = try container.decodeIfPresent(
       [ArgumentInfoV0].self, forKey: .arguments)
   }
+  #endif
 }
 
 /// All information about a particular argument, including display names and
 /// options.
-public struct ArgumentInfoV0: Codable, Hashable {
+public struct ArgumentInfoV0: _ToolInfoCodable, Hashable {
   /// Information about an argument's name.
-  public struct NameInfoV0: Codable, Hashable {
+  public struct NameInfoV0: _ToolInfoCodable, Hashable {
     /// Kind of prefix of an argument's name.
-    public enum KindV0: String, Codable, Hashable {
+    public enum KindV0: String, _ToolInfoCodable, Hashable {
       /// A multi-character name preceded by two dashes.
       case long
       /// A single character name preceded by a single dash.
@@ -137,7 +152,7 @@ public struct ArgumentInfoV0: Codable, Hashable {
   }
 
   /// Kind of argument.
-  public enum KindV0: String, Codable, Hashable {
+  public enum KindV0: String, _ToolInfoCodable, Hashable {
     /// Argument specified as a bare value on the command line.
     case positional
     /// Argument specified as a value prefixed by a `--flag` on the command line.
@@ -146,7 +161,7 @@ public struct ArgumentInfoV0: Codable, Hashable {
     case flag
   }
 
-  public enum ParsingStrategyV0: String, Codable, Hashable {
+  public enum ParsingStrategyV0: String, _ToolInfoCodable, Hashable {
     /// Expect the next `SplitArguments.Element` to be a value and parse it.
     /// Will fail if the next input is an option.
     case `default`
@@ -166,7 +181,7 @@ public struct ArgumentInfoV0: Codable, Hashable {
     case allUnrecognized
   }
 
-  public enum CompletionKindV0: Codable, Hashable {
+  public enum CompletionKindV0: _ToolInfoCodable, Hashable {
     /// Use the specified list of completion strings.
     case list(values: [String])
     /// Complete file names with the specified extensions.

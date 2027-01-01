@@ -45,6 +45,7 @@ struct InputKey: Hashable {
     self.path = path
   }
 
+  #if Codable
   /// Constructs a new input key from the given coding key and parent path.
   ///
   /// - Parameters:
@@ -55,6 +56,7 @@ struct InputKey: Hashable {
   init(codingKey: CodingKey, path: [CodingKey]) {
     self.init(codingKey: codingKey, path: path.map { $0.stringValue })
   }
+  #endif
 
   /// Constructs the input key of the property with the given name.
   init(property name: String, path: [String]) {
@@ -62,11 +64,13 @@ struct InputKey: Hashable {
     self.path = path
   }
 
+  #if Codable
   /// Constructs a new input key from the given coding key and parent path.
   init(codingKey: some CodingKey, path: [String]) {
     self.name = codingKey.stringValue
     self.path = path
   }
+  #endif
 }
 
 extension InputKey: CustomStringConvertible {

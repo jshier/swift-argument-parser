@@ -42,7 +42,7 @@ extension UsageGenerator {
   ///
   /// In `roff`.
   var synopsis: String {
-    var options = Array(definition)
+    var options = definition.content
     switch options.count {
     case 0:
       return toolName
@@ -50,7 +50,7 @@ extension UsageGenerator {
       // When we have too many options, keep required and positional arguments,
       // but discard the rest.
       options = options.filter {
-        $0.isPositional || !$0.help.options.contains(.isOptional)
+        $0.isPositional || !$0.help.options.isOptional
       }
       // If there are between 1 and 12 options left, print them, otherwise print
       // a simplified usage string.
@@ -120,10 +120,10 @@ extension ArgumentDefinition {
 
   var synopsis: String {
     var synopsis = unadornedSynopsis
-    if help.options.contains(.isRepeating) {
+    if help.options.isRepeating {
       synopsis += " ..."
     }
-    if help.options.contains(.isOptional) {
+    if help.options.isOptional {
       synopsis = "[\(synopsis)]"
     }
     if parsingStrategy == .postTerminator {
@@ -253,18 +253,18 @@ extension ErrorMessageGenerator {
 
 extension ErrorMessageGenerator {
   func arguments(for key: InputKey) -> [ArgumentDefinition] {
-    arguments
+    arguments.content
       .filter { $0.help.key == key }
   }
 
   func help(for key: InputKey) -> ArgumentDefinition.Help? {
-    arguments
+    arguments.content
       .first { $0.help.key == key }
       .map { $0.help }
   }
 
   func valueName(for name: Name) -> String? {
-    arguments
+    arguments.content
       .first { $0.names.contains(name) }
       .map { $0.valueName }
   }
@@ -310,7 +310,7 @@ extension ErrorMessageGenerator {
       }
     }
     let suggestion =
-      arguments
+      arguments.content
       .flatMap({ $0.names })
       .filter({
         $0.synopsisString.editDistance(to: name.synopsisString)
@@ -443,7 +443,8 @@ extension ErrorMessageGenerator {
   }
 
   func missingValueForOptionHelpMessage(name: Name) -> String {
-    guard let arg = arguments.first(where: { $0.names.contains(name) }) else {
+    guard let arg = arguments.content.first(where: { $0.names.contains(name) })
+    else {
       return ""
     }
 

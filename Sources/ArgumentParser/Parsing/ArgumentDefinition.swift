@@ -53,11 +53,16 @@ struct ArgumentDefinition {
   }
 
   struct Help {
-    struct Options: OptionSet {
-      var rawValue: UInt
+    /// Not an `OptionSet`: one conformance to it and to `SetAlgebra` names 30
+    /// symbols of the standard library, each of which a program looks up when
+    /// it's launched.
+    struct Options {
+      var isOptional = false
+      var isRepeating = false
 
-      static let isOptional = Options(rawValue: 1 << 0)
-      static let isRepeating = Options(rawValue: 1 << 1)
+      static var none: Options { Options() }
+      static var isOptional: Options { Options(isOptional: true) }
+      static var isRepeating: Options { Options(isRepeating: true) }
     }
 
     /// Where the description of an argument's default value comes from.
@@ -256,13 +261,13 @@ extension ArgumentDefinition: CustomDebugStringConvertible {
 extension ArgumentDefinition {
   var optional: ArgumentDefinition {
     var result = self
-    result.help.options.insert(.isOptional)
+    result.help.options.isOptional = true
     return result
   }
 
   var nonOptional: ArgumentDefinition {
     var result = self
-    result.help.options.remove(.isOptional)
+    result.help.options.isOptional = false
     return result
   }
 }
@@ -276,7 +281,7 @@ extension ArgumentDefinition {
   }
 
   var isRepeatingPositional: Bool {
-    isPositional && help.options.contains(.isRepeating)
+    isPositional && help.options.isRepeating
   }
 
   var isNullary: Bool {
@@ -316,7 +321,7 @@ extension ArgumentDefinition {
     self.init(
       kind: .default,
       help: Help(
-        options: defaultValue != nil ? .isOptional : [],
+        options: defaultValue != nil ? .isOptional : .none,
         help: .private,
         key: key,
         isComposite: false),
@@ -404,8 +409,9 @@ extension ArgumentDefinition {
     self.init(
       kind: kind,
       help: Help(
-        options: Container.helpOptions.union(
-          initial != nil ? [.isOptional] : []),
+        options: Help.Options(
+          isOptional: Container.helpOptions.isOptional || initial != nil,
+          isRepeating: Container.helpOptions.isRepeating),
         help: help,
         defaultValue: defaultValue,
         valueType: valueType,
@@ -450,7 +456,7 @@ extension Bare: ArgumentDefinitionContainer {
   typealias Contained = T
   typealias Initial = T
 
-  static var helpOptions: ArgumentDefinition.Help.Options { [] }
+  static var helpOptions: ArgumentDefinition.Help.Options { .none }
 
   static func update(
     parsedValues: inout ParsedValues,
@@ -479,7 +485,7 @@ extension Optional: ArgumentDefinitionContainer {
   typealias Contained = Wrapped
   typealias Initial = Wrapped
 
-  static var helpOptions: ArgumentDefinition.Help.Options { [.isOptional] }
+  static var helpOptions: ArgumentDefinition.Help.Options { .isOptional }
 
   static func update(
     parsedValues: inout ParsedValues,
@@ -506,7 +512,7 @@ extension Array: ArgumentDefinitionContainer {
   typealias Contained = Element
   typealias Initial = [Element]
 
-  static var helpOptions: ArgumentDefinition.Help.Options { [.isRepeating] }
+  static var helpOptions: ArgumentDefinition.Help.Options { .isRepeating }
 
   static func update(
     parsedValues: inout ParsedValues,

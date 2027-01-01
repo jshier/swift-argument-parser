@@ -143,7 +143,10 @@ package.targets.append(contentsOf: [
 ])
 #endif
 
-// The `Foundation` trait in `Package@swift-6.1.swift`, always enabled.
+// The `Foundation`, `DynamicParsing`, and `Codable` traits in
+// `Package@swift-6.1.swift`, always enabled.
 for target in package.targets where target.type != .plugin {
-  target.swiftSettings = [.define("Foundation")]
+  target.swiftSettings = [
+    .define("Foundation"), .define("DynamicParsing"), .define("Codable"),
+  ]
 }

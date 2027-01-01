@@ -31,7 +31,9 @@
 /// The flag and positional arguments declared as part of `GlobalOptions` are
 /// included when parsing `Options`.
 @propertyWrapper
-public struct OptionGroup<Value: ParsableArguments>: Decodable, ParsedWrapper {
+public struct OptionGroup<Value: ParsableArguments>: _ParsableDecodable,
+  ParsedWrapper
+{
   internal var _parsedValue: Parsed<Value>
   internal var _visibility: ArgumentVisibility
 
@@ -47,6 +49,7 @@ public struct OptionGroup<Value: ParsableArguments>: Decodable, ParsedWrapper {
     self._visibility = .default
   }
 
+  #if Codable
   public init(from _decoder: Decoder) throws {
     let decoder = _decoder as? SingleValueDecoder
     try self.init(decoder: decoder?.underlying) {
@@ -58,6 +61,7 @@ public struct OptionGroup<Value: ParsableArguments>: Decodable, ParsedWrapper {
       return try Self(_decoder: _decoder).wrappedValue
     }
   }
+  #endif
 
   /// Creates a group with the value that was decoded for an earlier command,
   /// or decodes one and saves it for the next, and validates it.

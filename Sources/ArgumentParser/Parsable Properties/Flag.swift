@@ -69,7 +69,7 @@
 ///     $ math
 ///     Error: Missing one of: '--add', '--multiply'
 @propertyWrapper
-public struct Flag<Value>: Decodable, ParsedWrapper {
+public struct Flag<Value>: _ParsableDecodable, ParsedWrapper {
   @usableFromInline
   internal var _parsedValue: Parsed<Value>
 
@@ -77,9 +77,11 @@ public struct Flag<Value>: Decodable, ParsedWrapper {
     self._parsedValue = _parsedValue
   }
 
+  #if Codable
   public init(from _decoder: Decoder) throws {
     try self.init(_decoder: _decoder)
   }
+  #endif
 
   /// This initializer works around a quirk of property wrappers, where the
   /// compiler will not see no-argument initializers in extensions.
@@ -130,7 +132,9 @@ extension Flag: CustomStringConvertible {
   }
 }
 
+#if Codable
 extension Flag: DecodableParsedWrapper where Value: Decodable {}
+#endif
 
 /// The options for converting a Boolean flag into a `true`/`false` pair.
 public struct FlagInversion: Hashable {
@@ -452,7 +456,7 @@ extension Flag where Value: EnumerableFlag {
           let showsDefault = !hasCustomCaseHelp || value == initial
 
           let help = ArgumentDefinition.Help(
-            options: initial != nil ? .isOptional : [],
+            options: initial != nil ? .isOptional : .none,
             help: helpForCase,
             defaultValue: showsDefault ? defaultValue : nil,
             key: key,
@@ -557,7 +561,7 @@ extension Flag {
           let helpForCase = Element.help(for: value) ?? help
 
           let help = ArgumentDefinition.Help(
-            options: [.isOptional],
+            options: .isOptional,
             help: helpForCase,
             defaultValue: nil,
             key: parentKey,
@@ -595,7 +599,7 @@ extension Flag {
           let name = Element.name(for: value)
           let helpForCase = Element.help(for: value) ?? help
           let help = ArgumentDefinition.Help(
-            options: [.isOptional],
+            options: .isOptional,
             help: helpForCase,
             defaultValue: nil,
             key: parentKey,

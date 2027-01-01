@@ -13,7 +13,13 @@ extension ParsableArguments {
   static func _validate(parent: InputKey?) throws {
     let validators: [ParsableArgumentsValidator.Type] = [
       PositionalArgumentsValidator.self,
-      CodingKeyValidator.self,
+      {
+        #if DynamicParsing
+        CodingKeyValidator.self
+        #else
+        nil
+        #endif
+      }(),
       UniqueNamesValidator.self,
       UniqueSubcommandNamesValidator.self,
       NonsenseFlagsValidator.self,

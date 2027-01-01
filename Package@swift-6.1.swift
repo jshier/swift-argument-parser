@@ -39,6 +39,23 @@ var package = Package(
       targets: ["GenerateManual"]),
   ],
   traits: [
+    // None is enabled by default: SwiftPM builds this package once for
+    // everybody in a graph, with every trait that any of them asks for, and
+    // everybody who doesn't say gets the defaults.
+    .trait(
+      name: "DynamicParsing",
+      description: """
+        Parse types without the `DirectParsing` macro, by reflecting and \
+        decoding them. This package's own examples, tools, plugins, and tests \
+        need it.
+        """,
+      enabledTraits: ["Codable"]),
+    .trait(
+      name: "Codable",
+      description: """
+        Conform parsable types and their properties to `Decodable`, and \
+        `ArgumentParserToolInfo`'s types to `Codable`.
+        """),
     .trait(
       name: "Foundation",
       description: """
@@ -51,7 +68,7 @@ var package = Package(
     .trait(
       name: "MacroTests",
       description: "Tests the macros, which needs swift-macro-testing.",
-      enabledTraits: ["Macros"]),
+      enabledTraits: ["Macros", "DynamicParsing"]),
   ],
   dependencies: [
     .package(

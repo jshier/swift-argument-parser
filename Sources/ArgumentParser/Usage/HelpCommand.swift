@@ -48,6 +48,7 @@ struct HelpCommand: ParsableCommand {
     .rendered(screenWidth: screenWidth)
   }
 
+  #if Codable
   enum CodingKeys: CodingKey {
     case subcommands
     case help
@@ -58,11 +59,28 @@ struct HelpCommand: ParsableCommand {
     self.subcommands = try container.decode([String].self, forKey: .subcommands)
     self.help = try container.decode(Bool.self, forKey: .help)
   }
+  #endif
 
   init(commandStack: [ParsableCommand.Type], visibility: ArgumentVisibility) {
     self.commandStack = commandStack
     self.visibility = visibility
     self.subcommands = commandStack.map { $0._commandName }
     self.help = false
+  }
+}
+
+// What `DirectParsing` would make: this module can't use the macro.
+extension HelpCommand {
+  static var _handsOverProperties: Bool { true }
+
+  mutating func _describeProperties(to describer: inout _PropertyDescriber) {
+    describer.expectProperties(2)
+    describer.describe("subcommands", &_subcommands)
+    describer.describe("help", &_help)
+  }
+
+  mutating func _decodeProperties(from decoder: _PropertyDecoder) throws {
+    try decoder.decode("subcommands", into: &_subcommands)
+    try decoder.decode("help", into: &_help)
   }
 }

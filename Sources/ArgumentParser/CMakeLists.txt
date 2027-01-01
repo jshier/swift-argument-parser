@@ -14,6 +14,7 @@ add_library(ArgumentParser
   "Parsable Properties/NameSpecification.swift"
   "Parsable Properties/Option.swift"
   "Parsable Properties/OptionGroup.swift"
+  "Parsable Properties/ParentCommand.swift"
 
   "Parsable Types/AsyncParsableCommand.swift"
   "Parsable Types/CommandGroup.swift"
@@ -65,8 +66,10 @@ set_target_properties(ArgumentParser PROPERTIES
   INTERFACE_INCLUDE_DIRECTORIES ${CMAKE_Swift_MODULE_DIRECTORY})
 target_compile_options(ArgumentParser PRIVATE
   $<$<BOOL:${BUILD_TESTING}>:-enable-testing>)
-# The `Foundation` trait in `Package@swift-6.1.swift`, always enabled.
-target_compile_definitions(ArgumentParser PRIVATE Foundation)
+# The `Foundation`, `DynamicParsing`, and `Codable` traits in
+# `Package@swift-6.1.swift`, always enabled.
+target_compile_definitions(ArgumentParser PRIVATE
+  Foundation DynamicParsing Codable)
 target_link_libraries(ArgumentParser PRIVATE
   ArgumentParserToolInfo)
 if(Foundation_FOUND)

@@ -50,7 +50,7 @@ struct ParsedValues {
 extension ParsedValues {
   /// Sets the initial value of every argument in the given set.
   mutating func setInitialValues(of arguments: ArgumentSet) {
-    elements.reserveCapacity(arguments.count)
+    elements.reserveCapacity(arguments.content.count)
     isSettingInitialValues = true
     for index in arguments.content.indices {
       arguments.content[index].setInitialValue(

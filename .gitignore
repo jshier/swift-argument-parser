@@ -9,4 +9,5 @@
 *.vs
 Package.resolved
 /Benchmarks/.build
+/Tests/WithoutTraits/.build
 /Benchmarks/.benchmarkBaselines

@@ -11,6 +11,8 @@ Add new items at the end of the relevant section under **Unreleased**.
 - `CommandConfiguration` now accepts a `helpBanner`, a string printed verbatim above the overview on a command's help screen and inherited by its subcommands unless they provide their own banner or the empty string.
 - The new `ArgumentParserMacros` library has a `@DirectParsing` macro for commands and option groups, which generates the code that finds and sets their properties instead of reflecting and decoding them, and reads the names of options and flags at compile time so that only the ones in the input need their definitions. It needs Swift 6.1 and the package's `Macros` trait; without the trait, packages don't fetch swift-syntax.
 - A `Foundation` package trait, disabled by default with Swift 6.1 and later. Without it `ArgumentParser` doesn't import Foundation, which shortens every launch of a tool that doesn't use Foundation itself, and errors are described by their `CustomStringConvertible` descriptions, ignoring `LocalizedError`. Depend on the package with `traits: ["Foundation"]` for those.
+- A `DynamicParsing` package trait, disabled by default with Swift 6.1 and later, for commands and option groups without `@DirectParsing`, which are reflected and decoded. Without the trait such a type doesn't compile, and the compiler's message names the macro and the trait. The `GenerateManual` and `GenerateDoccReference` plugins need it too.
+- A `Codable` package trait, disabled by default with Swift 6.1 and later and enabled by `DynamicParsing`. With it, parsable types and their property wrappers are `Decodable`, and the types of `ArgumentParserToolInfo` `Codable`. A program without either trait imports a quarter fewer symbols, all of which are looked up at each launch.
 
 ### Changes
 
@@ -22,6 +24,7 @@ Add new items at the end of the relevant section under **Unreleased**.
 - Default value descriptions, lists of possible values, and completions are now computed when help or completions are shown, instead of on every parse.
 - Naming commands, reading configurations, and describing errors now do less work, most noticeably the first time a program parses its arguments.
 - Completion scripts and other descriptions of a whole tool are now generated in less than half the time, making each option group once instead of once for every subcommand that has it.
+- Parsing a command, and exiting with an `ExitCode`, no longer look up a protocol conformance, the first of which in a process searches the whole program.
 - The JSON for `--experimental-dump-help` no longer comes from Foundation's `JSONEncoder`. The output is the same.
 
 ---

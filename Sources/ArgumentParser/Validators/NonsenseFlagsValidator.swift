@@ -48,10 +48,10 @@ struct NonsenseFlagsValidator: ParsableArgumentsValidator {
       }
 
     let nonsenseFlags: [String] = argSets.flatMap { args -> [String] in
-      args.compactMap { def in
+      args.content.compactMap { def in
         if case .nullary = def.update,
           !def.help.isComposite,
-          def.help.options.contains(.isOptional),
+          def.help.options.isOptional,
           def.help.defaultValue == "true"
         {
           return def.unadornedSynopsis

@@ -119,7 +119,7 @@ struct DeferredDefinition {
     appendDefinition(key, &set)
     let definition = set.content[0]
     assert(
-      set.count == 1
+      set.content.count == 1
         && Set(definition.names.map(\.nameToMatch)) == Set(names),
       "The names of '\(key)' differ from its definition's")
     return definition

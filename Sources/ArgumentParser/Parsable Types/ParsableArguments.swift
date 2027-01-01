@@ -13,7 +13,7 @@
 ///
 /// When you implement a `ParsableArguments` type, all properties must be declared with
 /// one of the four property wrappers provided by the `ArgumentParser` library.
-public protocol ParsableArguments: Decodable, _SendableMetatype {
+public protocol ParsableArguments: _ParsableDecodable, _SendableMetatype {
   /// Creates an instance of this parsable type using the definitions
   /// given by each property's wrapper.
   init()
@@ -69,6 +69,20 @@ struct _WrappedParsableCommand<P: ParsableArguments>: ParsableCommand {
   }
 
   @OptionGroup var options: P
+}
+
+// What `DirectParsing` would make: this module can't use the macro.
+extension _WrappedParsableCommand {
+  static var _handsOverProperties: Bool { true }
+
+  mutating func _describeProperties(to describer: inout _PropertyDescriber) {
+    describer.expectProperties(1)
+    describer.describe("options", &_options)
+  }
+
+  mutating func _decodeProperties(from decoder: _PropertyDecoder) throws {
+    try decoder.decode("options", into: &_options)
+  }
 }
 
 extension ParsableArguments {
@@ -381,6 +395,7 @@ extension ArgumentSet {
       return
     }
 
+    #if DynamicParsing
     // A reflected type is decoded as `Decodable` does it, which needs an
     // element for each property, those of its option groups included.
     let defersDefinitions = context?.defersDefinitions ?? false
@@ -401,6 +416,7 @@ extension ArgumentSet {
             unparsedKey: key, default: nilOrValue(child.value)))
       }
     }
+    #endif
   }
 }
 

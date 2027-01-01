@@ -43,7 +43,7 @@
 ///     Hi Tamara!
 @propertyWrapper
 public struct Argument<Value>:
-  Decodable, ParsedWrapper
+  _ParsableDecodable, ParsedWrapper
 {
   @usableFromInline
   internal var _parsedValue: Parsed<Value>
@@ -52,9 +52,11 @@ public struct Argument<Value>:
     self._parsedValue = _parsedValue
   }
 
+  #if Codable
   public init(from _decoder: Decoder) throws {
     try self.init(_decoder: _decoder)
   }
+  #endif
 
   /// This initializer works around a quirk of property wrappers, where the
   /// compiler will not see no-argument initializers in extensions.
@@ -104,7 +106,9 @@ extension Argument: CustomStringConvertible {
 }
 
 extension Argument: Sendable where Value: Sendable {}
+#if Codable
 extension Argument: DecodableParsedWrapper where Value: Decodable {}
+#endif
 
 /// The strategy to use when parsing multiple values from positional arguments
 /// into an array.

@@ -18,6 +18,10 @@
 ///
 /// The `-v | -f` part is one *set* that’s optional, `<input> <output>` is
 /// another. Both of these can then be combined into a third set.
+///
+/// Not a collection itself: a conformance of ours to `Collection` names some 50
+/// symbols of the standard library, each of which a program looks up when it's
+/// launched.
 struct ArgumentSet {
   var content: [ArgumentDefinition] = []
 
@@ -31,7 +35,7 @@ struct ArgumentSet {
   init() {}
 
   init(sets: [ArgumentSet]) {
-    self.init(sets.joined())
+    self.init(sets.flatMap(\.content))
   }
 
   mutating func append(_ arg: ArgumentDefinition) {
@@ -51,14 +55,6 @@ extension ArgumentSet: CustomDebugStringConvertible {
   }
 }
 
-extension ArgumentSet: RandomAccessCollection {
-  var startIndex: Int { content.startIndex }
-  var endIndex: Int { content.endIndex }
-  subscript(position: Int) -> ArgumentDefinition {
-    content[position]
-  }
-}
-
 // MARK: Flag
 
 extension ArgumentSet {
@@ -73,7 +69,7 @@ extension ArgumentSet {
         help: ArgumentDefinition.Help(
           // The flag is required if initialValue is `nil`, otherwise it's
           // optional
-          options: initialValue != nil ? .isOptional : [],
+          options: initialValue != nil ? .isOptional : .none,
           help: help,
           defaultValue: initialValue == true ? .text("true") : nil,
           key: key,
@@ -133,7 +129,7 @@ extension ArgumentSet {
       ArgumentDefinition(
         kind: .named(enableNames),
         help: ArgumentDefinition.Help(
-          options: required ? [] : .isOptional,
+          options: required ? .none : .isOptional,
           help: help,
           defaultValue: initialValueNames?.first.map {
             .text($0.synopsisString)
@@ -150,7 +146,7 @@ extension ArgumentSet {
       ArgumentDefinition(
         kind: .named(disableNames),
         help: ArgumentDefinition.Help(
-          options: [.isOptional], help: help, key: key, isComposite: false),
+          options: .isOptional, help: help, key: key, isComposite: false),
         update: .nullary({ (origin, name, values) in
           try ArgumentSet.updateFlag(
             key: key, value: false, origin: origin, values: &values,
@@ -166,8 +162,8 @@ extension ArgumentSet {
       ArgumentDefinition(
         kind: .name(key: key, specification: name),
         help: ArgumentDefinition.Help(
-          options: [.isOptional, .isRepeating], help: help, key: key,
-          isComposite: false),
+          options: .init(isOptional: true, isRepeating: true), help: help,
+          key: key, isComposite: false),
         update: .nullary({ (origin, name, values) in
           guard let a = values.element(forKey: key)?.value, let b = a as? Int
           else {
@@ -183,7 +179,7 @@ extension ArgumentSet {
   /// `true` if this set contains any array arguments that are declared with
   /// `.unconditionalRemaining`.
   var includesPassthroughArguments: Bool {
-    contains(where: {
+    content.contains(where: {
       $0.isRepeatingPositional && $0.parsingStrategy == .allRemainingInput
     })
   }
@@ -191,7 +187,7 @@ extension ArgumentSet {
   /// `true` if this set contains any array arguments that are declared with
   /// `.allUnrecognized`.
   var includesAllUnrecognizedArgument: Bool {
-    contains(where: {
+    content.contains(where: {
       $0.isRepeatingPositional && $0.parsingStrategy == .allUnrecognized
     })
   }
@@ -220,7 +216,7 @@ extension ArgumentSet {
   func firstPositional(
     withKey key: InputKey
   ) -> ArgumentDefinition? {
-    first(where: { $0.help.key == key })
+    content.first(where: { $0.help.key == key })
   }
 
   func positional(
@@ -303,10 +299,10 @@ struct LenientParser {
     if let positionsByName { return positionsByName[parsed.name.nameToMatch] }
     lookupCount += 1
     let deferred = argumentSet.context?.deferred ?? []
-    if lookupCount > 16, argumentSet.count + deferred.count > 8 {
+    if lookupCount > 16, argumentSet.content.count + deferred.count > 8 {
       var positions: [Name: Int] = [:]
-      positions.reserveCapacity(argumentSet.count + deferred.count)
-      for (position, argument) in argumentSet.enumerated() {
+      positions.reserveCapacity(argumentSet.content.count + deferred.count)
+      for (position, argument) in argumentSet.content.enumerated() {
         for name in argument.names where positions[name.nameToMatch] == nil {
           positions[name.nameToMatch] = position
         }
@@ -315,11 +311,12 @@ struct LenientParser {
         for name in argument.names {
           // The first argument with a name has it.
           if let position = positions[name],
-            position >= argumentSet.count || position < argument.position
+            position >= argumentSet.content.count
+              || position < argument.position
           {
             continue
           }
-          positions[name] = argumentSet.count + index
+          positions[name] = argumentSet.content.count + index
         }
       }
       positionsByName = positions
@@ -329,7 +326,7 @@ struct LenientParser {
     if let index = deferred.firstIndex(where: { $0.matches(parsed.name) }),
       deferred[index].position <= position ?? .max
     {
-      return argumentSet.count + index
+      return argumentSet.content.count + index
     }
     return position
   }
@@ -339,12 +336,13 @@ struct LenientParser {
   private mutating func argument(
     at position: Int, _ result: inout ParsedValues
   ) -> ArgumentDefinition {
-    guard position >= argumentSet.count, let context = argumentSet.context
+    guard position >= argumentSet.content.count,
+      let context = argumentSet.context
     else { return argumentSet.content[position] }
     if let index = madePositions.firstIndex(of: position) {
       return made[index]
     }
-    let definition = context.deferred[position - argumentSet.count]
+    let definition = context.deferred[position - argumentSet.content.count]
       .makeDefinition()
     definition.setInitialValue(origin: InputOrigin(), into: &result)
     made.append(definition)
@@ -628,7 +626,7 @@ struct LenientParser {
     // If this argument set includes a definition that should collect all the
     // post-terminator inputs, capture them before trying to fill other
     // `@Argument` definitions.
-    if let postTerminatorArg = argumentSet.first(where: { def in
+    if let postTerminatorArg = argumentSet.content.first(where: { def in
       def.isRepeatingPositional && def.parsingStrategy == .postTerminator
     }),
       case .unary(let update) = postTerminatorArg.update,
@@ -669,7 +667,7 @@ struct LenientParser {
 
     // For all positional arguments, consume one or more inputs.
     var usedOrigins = InputOrigin()
-    ArgumentLoop: for argumentDefinition in argumentSet {
+    ArgumentLoop: for argumentDefinition in argumentSet.content {
       guard case .positional = argumentDefinition.kind else { continue }
       switch argumentDefinition.parsingStrategy {
       case .default, .allRemainingInput:
@@ -697,7 +695,7 @@ struct LenientParser {
     }
 
     // If there's an `.allUnrecognized` argument array, collect leftover args.
-    if let allUnrecognizedArg = argumentSet.first(where: { def in
+    if let allUnrecognizedArg = argumentSet.content.first(where: { def in
       def.isRepeatingPositional && def.parsingStrategy == .allUnrecognized
     }),
       case .unary(let update) = allUnrecognizedArg.update

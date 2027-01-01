@@ -49,7 +49,7 @@
 ///     Hi Seungchin!
 ///     Congrats on making it to the ripe old age of 28!
 @propertyWrapper
-public struct Option<Value>: Decodable, ParsedWrapper {
+public struct Option<Value>: _ParsableDecodable, ParsedWrapper {
   @usableFromInline
   internal var _parsedValue: Parsed<Value>
 
@@ -57,9 +57,11 @@ public struct Option<Value>: Decodable, ParsedWrapper {
     self._parsedValue = _parsedValue
   }
 
+  #if Codable
   public init(from _decoder: Decoder) throws {
     try self.init(_decoder: _decoder)
   }
+  #endif
 
   /// This initializer works around a quirk of property wrappers, where the
   /// compiler will not see no-argument initializers in extensions.
@@ -109,7 +111,9 @@ extension Option: CustomStringConvertible {
 }
 
 extension Option: Sendable where Value: Sendable {}
+#if Codable
 extension Option: DecodableParsedWrapper where Value: Decodable {}
+#endif
 
 /// The strategy to use when parsing a single value from `@Option` arguments.
 ///
@@ -581,7 +585,7 @@ extension Option {
         let arg = ArgumentDefinition(
           kind: .name(key: key, specification: name),
           help: .init(
-            options: [.isOptional],
+            options: .isOptional,
             help: help,
             defaultValue: .describing(defaultAsFlag),
             valueType: T.self,
@@ -720,7 +724,7 @@ extension Option {
         let arg = ArgumentDefinition(
           kind: .name(key: key, specification: name),
           help: .init(
-            options: [.isOptional],
+            options: .isOptional,
             help: help,
             defaultValue: .describing(defaultAsFlag),
             valueType: T.self,
@@ -838,7 +842,7 @@ extension Option {
         let arg = ArgumentDefinition(
           kind: .name(key: key, specification: name),
           help: .init(
-            options: [.isOptional],
+            options: .isOptional,
             help: help,
             defaultValue: .describing(defaultAsFlag),
             key: key,
@@ -981,7 +985,7 @@ extension Option {
         let arg = ArgumentDefinition(
           kind: .name(key: key, specification: name),
           help: .init(
-            options: [.isOptional],
+            options: .isOptional,
             help: help,
             defaultValue: .describing(defaultAsFlag),
             key: key,

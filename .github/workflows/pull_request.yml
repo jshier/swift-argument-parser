@@ -34,9 +34,12 @@ jobs:
       enable_macos_checks: true
       enable_wasm_sdk_build: true
       wasm_sdk_build_command: swift build --target ArgumentParser
+      # The examples, tools, and tests need it.
+      swift_flags: --traits DynamicParsing
+      swift_nightly_flags: --traits DynamicParsing
       # workaround for https://github.com/swiftlang/swift-package-manager/issues/10442
-      linux_pre_build_command: swift build --target generate-manual; swift build --target generate-docc-reference
-      macos_pre_build_command: swift build --target generate-manual; swift build --target generate-docc-reference
+      linux_pre_build_command: swift build --traits DynamicParsing --target generate-manual; swift build --traits DynamicParsing --target generate-docc-reference
+      macos_pre_build_command: swift build --traits DynamicParsing --target generate-manual; swift build --traits DynamicParsing --target generate-docc-reference
 
   cmake-build:
     name: CMake Build

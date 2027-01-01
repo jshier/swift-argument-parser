@@ -68,6 +68,22 @@ extension ParsableCommand {
     return try parser.parse(arguments: arguments)
   }
 
+  /// Parses a new instance of this command from command-line arguments.
+  ///
+  /// This does what `ParsableArguments` has it do, which doesn't know that the
+  /// type is a command and has to ask: the first question to the runtime about
+  /// a conformance searches the whole program, and sets up the runtime's log.
+  ///
+  /// - Parameter arguments: An array of arguments to use for parsing. If
+  ///   `arguments` is `nil`, this uses the program's command-line arguments.
+  /// - Returns: A new instance of this type.
+  /// - Throws: If parsing failed or arguments contains a help request.
+  public static func parse(
+    _ arguments: [String]? = nil
+  ) throws -> Self {
+    try parse(try parseAsRoot(arguments))
+  }
+
   /// Returns the text of the help screen for the given subcommand of this
   /// command.
   ///

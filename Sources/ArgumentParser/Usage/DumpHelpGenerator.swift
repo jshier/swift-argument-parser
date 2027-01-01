@@ -91,6 +91,7 @@ extension CommandInfoV0 {
     let arguments =
       commandStack
       .allArguments(context)
+      .content
       .compactMap(ArgumentInfoV0.init)
 
     self = CommandInfoV0(
@@ -130,8 +131,8 @@ extension ArgumentInfoV0 {
       kind: kind,
       shouldDisplay: argument.help.visibility.base == .default,
       sectionTitle: argument.help.parentTitle.nonEmpty,
-      isOptional: argument.help.options.contains(.isOptional),
-      isRepeating: argument.help.options.contains(.isRepeating),
+      isOptional: argument.help.options.isOptional,
+      isRepeating: argument.help.options.isRepeating,
       parsingStrategy: ArgumentInfoV0.ParsingStrategyV0(argument: argument),
       names: argument.names.map(ArgumentInfoV0.NameInfoV0.init),
       preferredName: argument.names.preferredName.map(

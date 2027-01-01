@@ -445,8 +445,38 @@ struct GenerateCompletions: ParsableCommand {
   @Option() var generateCompletionScript: String
 }
 
+// What `DirectParsing` would make: this module can't use the macro.
+extension GenerateCompletions {
+  static var _handsOverProperties: Bool { true }
+
+  mutating func _describeProperties(to describer: inout _PropertyDescriber) {
+    describer.expectProperties(1)
+    describer.describe("generateCompletionScript", &_generateCompletionScript)
+  }
+
+  mutating func _decodeProperties(from decoder: _PropertyDecoder) throws {
+    try decoder.decode(
+      "generateCompletionScript", into: &_generateCompletionScript)
+  }
+}
+
 struct AutodetectedGenerateCompletions: ParsableCommand {
   @Flag() var generateCompletionScript = false
+}
+
+// What `DirectParsing` would make: this module can't use the macro.
+extension AutodetectedGenerateCompletions {
+  static var _handsOverProperties: Bool { true }
+
+  mutating func _describeProperties(to describer: inout _PropertyDescriber) {
+    describer.expectProperties(1)
+    describer.describe("generateCompletionScript", &_generateCompletionScript)
+  }
+
+  mutating func _decodeProperties(from decoder: _PropertyDecoder) throws {
+    try decoder.decode(
+      "generateCompletionScript", into: &_generateCompletionScript)
+  }
 }
 
 extension CommandParser {

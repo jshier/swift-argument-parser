@@ -25,7 +25,8 @@ let package = Package(
   name: "ArgumentParserBenchmarks",
   platforms: [.macOS(.v15)],
   dependencies: [
-    .package(path: "..", traits: ["Macros"]),
+    // (package-benchmark's own commands need `DynamicParsing` too.)
+    .package(path: "..", traits: ["Macros", "DynamicParsing"]),
     .package(url: "https://github.com/ordo-one/benchmark", from: "1.38.1"),
   ],
   targets: [
